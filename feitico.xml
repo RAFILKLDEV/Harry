@@ -2,7 +2,7 @@
 <tab title="Feitiços">
   <scrollBox align="client">
     <image style="autoFit" top="0" width="1300" height="800" src="/imagens/wizard.jpg" />
-    <layout align="top" height="100" padding="{top=5, left=5}">
+    <layout align="top" height="175" padding="{top=5, left=5}">
 
       <template name="label2">
         <layout align="left" margins="{left=20}" width="120" height="70">
@@ -18,6 +18,34 @@
         </layout>
       </template>
 
+      <template name="defesaFeitico">
+        <layout align="left" margins="{left=5}" width="120" height="70">
+          <rectangle top="5" left="10" color="DarkSlateBlue" width="100" height="25">
+            <label name="$(name)" align="client" text="$(text)" horzTextAlign="center" />
+            <event name="onClick">
+              require("templates_script.lua").rollLabelComEdit(self, sheet, "$(name)", "$(total)")
+            </event>
+          </rectangle>
+          <rectangle top="30" left="10" color="#333333" width="100" height="25">
+            <label field="$(total)" align="client" horzTextAlign="center" vertTextAlign="center" />
+          </rectangle>
+        </layout>
+      </template>
+
+      <template name="ferimentosFeitico">
+        <layout align="left" margins="{left=5}" width="120" height="70">
+          <rectangle top="5" left="10" color="#5B0B0B" strokeColor="#8B0000" strokeSize="2"
+            width="100" height="25">
+            <label align="client" text="Ferimentos" horzTextAlign="center" />
+          </rectangle>
+          <rectangle top="30" left="10" color="#333333" strokeColor="#8B0000" strokeSize="2"
+            width="100" height="25">
+            <edit align="client" field="ferimentos" horzTextAlign="center"
+              vertTextAlign="center" type="number" min="0" />
+          </rectangle>
+        </layout>
+      </template>
+
       <layout align="top" height="70" margins="{top=10, left=0}">
         <label2 field="DES" text="Destreza" color="#C59E01" read="true" />
         <label2 field="C_ADI_Total" color="DarkSlateBlue" text="Adivinhação" read="true" />
@@ -27,6 +55,28 @@
         <label2 field="C_FEI_Total" color="DarkSlateBlue" text="Feitiço" read="true" />
         <label2 field="C_TRA_Total" color="DarkSlateBlue" text="Transmutação" read="true" />
         <label2 field="C_MAL_Total" color="DarkSlateBlue" text="Arte das Trevas" read="true" />
+      </layout>
+
+      <layout name="linhaDefesasFeitico" align="top" height="70" margins="{top=5, left=0}">
+        <defesaFeitico name="FeiticoIniciativa" text="Iniciativa" total="INI_Total" />
+        <defesaFeitico name="FeiticoAparar" text="Aparar" total="APA_Total" />
+        <defesaFeitico name="FeiticoFortitude" text="Fortitude" total="FORT_Total" />
+        <defesaFeitico name="FeiticoReflexo" text="Reflexo" total="REF_Total" />
+        <defesaFeitico name="FeiticoResistencia" text="Resistência" total="RES_Total" />
+        <defesaFeitico name="FeiticoVontade" text="Vontade" total="VON_Total" />
+        <ferimentosFeitico />
+        <rectangle name="botaoTesteDano" align="left" width="185" height="45"
+          margins="{left=5, top=10}" color="#333333" strokeColor="#555555" strokeSize="1">
+          <label align="client" text="Teste de Resistência a Dano" horzTextAlign="center"
+            vertTextAlign="center" wordWrap="true" />
+          <event name="onClick">testeResistenciaDanoDialog(sheet)</event>
+        </rectangle>
+        <rectangle name="botaoTesteEfeito" align="left" width="140" height="45"
+          margins="{left=5, top=10}" color="#333333" strokeColor="#555555" strokeSize="1">
+          <label align="client" text="Teste de Efeito" horzTextAlign="center"
+            vertTextAlign="center" wordWrap="true" />
+          <event name="onClick">testeResistenciaEfeitoDialog(sheet)</event>
+        </rectangle>
       </layout>
 
     </layout>

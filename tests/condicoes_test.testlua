@@ -70,7 +70,7 @@ local function control(kind)
     return item
 end
 GUI = {}
-for _, kind in ipairs({"PopupForm", "Layout", "Label", "Edit", "Button", "CheckBox", "ScrollBox"}) do
+for _, kind in ipairs({"PopupForm", "Layout", "Rectangle", "Label", "Edit", "Button", "CheckBox", "ScrollBox"}) do
     GUI["new" .. kind] = function() return control(kind) end
 end
 package.preload["ndb.lua"] = function() return NDB end
@@ -238,28 +238,51 @@ end)
 local file = assert(io.open("defesas.xml", "rb")); local xml = file:read("*a"); file:close()
 local defenseScript = assert(xml:match("<script>(.-)</script>")):gsub("&lt;", "<"):gsub("&gt;", ">")
 assert(load(defenseScript, "@defesas.xml"))()
-test("resistência a dano aplica condição física junto a ferimento e outro modificador", function()
+test("resistência a dano usa as caixas coloridas de dano e ferimento", function()
     for _, state in ipairs({"Fadigado", "Exausto"}) do
         sheet = fresh({[state] = true, ferimentos = 1, fisico = 90})
-        testeResistenciaDanoDialog()
+        testeResistenciaDanoDialog(sheet)
         local edits, button = {}, nil
         for _, item in ipairs(controls) do
             if item.kind == "Edit" then edits[#edits + 1] = item end
             if item.kind == "Button" and item.text == "Rolar" then button = item end
         end
+        equal(controls[1].cancelable, true)
+        controls[1].onCancelRequest()
+        equal(controls[1].closed, true)
+        equal(edits[1].readOnly, true)
+        local rectangles = {}
+        for _, item in ipairs(controls) do
+            if item.kind == "Rectangle" then rectangles[#rectangles + 1] = item end
+        end
+        equal(rectangles[1].strokeColor, "#2ecc71")
+        equal(rectangles[2].strokeColor, "#e74c3c")
+        equal(rectangles[3].strokeColor, "#8B0000")
         edits[2].text = "2"
         assert(button).onClick()
-        equal(rolls[1].result, state == "Fadigado" and 28 or 25)
+        equal(rolls[1].result, 26)
     end
 end)
 
-test("testes de efeitos aplicam condição física ou mental conforme a defesa", function()
-    for _, kind in ipairs({"Fortitude", "Reflexos", "Vontade"}) do
-        sheet = fresh({Exausto = true, Frustrado = true, fisico = 90, mental = 80})
-        choices, inputs = {kind}, {"3"}
-        testeResistenciaEfeitoDialog()
-        equal(rolls[1].result, ({Fortitude = 24, Reflexos = 22, Vontade = 26})[kind])
+test("testes de efeitos aplicam o modificador físico matematicamente", function()
+    for _, state in ipairs({"Fadigado", "Exausto"}) do
+        for _, kind in ipairs({"Fortitude", "Reflexos"}) do
+            sheet = fresh({[state] = true, Frustrado = true})
+            choices, inputs = {kind}, {"3"}
+            testeResistenciaEfeitoDialog(sheet)
+            local penalidade = state == "Fadigado" and -2 or -5
+            equal(parsed[1], "1d20+" .. ({Fortitude = 9, Reflexos = 7})[kind] .. penalidade)
+            equal(rolls[1].result, ({Fortitude = 24, Reflexos = 22})[kind] + penalidade + 5)
+            assert(rolls[1].message:find("Mod. fisico " .. penalidade, 1, true))
+        end
     end
+
+    sheet = fresh({Exausto = true, Frustrado = true})
+    choices, inputs = {"Vontade"}, {"3"}
+    testeResistenciaEfeitoDialog(sheet)
+    equal(parsed[1], "1d20+8-2")
+    equal(rolls[1].result, 26)
+    assert(not rolls[1].message:find("Mod. fisico", 1, true))
 end)
 
 test("campos de treino preservam valores, normalizam o sinal e funcionam sem mesa", function()

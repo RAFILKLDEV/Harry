@@ -13,6 +13,33 @@ function Named([string]$name) {
 $canvas = Named 'aqui'
 $panel = Named 'painelFeiticos'
 if ([double]$panel.top + [double]$panel.height -gt [double]$canvas.height) { throw 'Painel de feiticos ultrapassa a altura de seu pai.' }
+$defenseLine = Named 'linhaDefesasFeitico'
+$expectedDefenses = @{
+    FeiticoIniciativa = 'INI_Total'
+    FeiticoAparar = 'APA_Total'
+    FeiticoFortitude = 'FORT_Total'
+    FeiticoReflexo = 'REF_Total'
+    FeiticoResistencia = 'RES_Total'
+    FeiticoVontade = 'VON_Total'
+}
+foreach ($defense in $defenseLine.SelectNodes('./defesaFeitico')) {
+    $name = [string]$defense.name
+    if (-not $expectedDefenses.ContainsKey($name) -or [string]$defense.total -ne $expectedDefenses[$name]) {
+        throw "Defesa da linha de feiticos sem total correto: $name"
+    }
+}
+if ($defenseLine.SelectNodes('./defesaFeitico').Count -ne $expectedDefenses.Count) {
+    throw 'A linha de feiticos precisa conter as seis defesas.'
+}
+if ($null -eq $defenseLine.SelectSingleNode('./ferimentosFeitico')) { throw 'Caixa de ferimentos ausente.' }
+foreach ($buttonName in @('botaoTesteDano', 'botaoTesteEfeito')) {
+    $button = $defenseLine.SelectSingleNode("./rectangle[@name='$buttonName']")
+    if ($null -eq $button) { throw "Botao ausente: $buttonName" }
+    $label = $button.SelectSingleNode('./label')
+    if ($null -eq $label -or $label.horzTextAlign -ne 'center' -or $label.vertTextAlign -ne 'center') {
+        throw "Botao sem alinhamento central: $buttonName"
+    }
+}
 $header = Named 'cabecalhoFeitico'
 $summary = Named 'resumoTalentos'
 if ($summary.fontColor -ne '#B8860B') { throw 'O resumo de talentos precisa usar dourado escuro.' }

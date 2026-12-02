@@ -2615,14 +2615,15 @@ local function constructNew_HarryFicha()
     obj.tab6:setName("tab6");
 
 
-    function testeResistenciaDanoDialog()
-    local nodeRoot = NDB.getRoot(sheet)
+    function testeResistenciaDanoDialog(ficha)
+    ficha = ficha or sheet
+    local nodeRoot = NDB.getRoot(ficha)
 
     if nodeRoot.ferimentos == nil then
         nodeRoot.ferimentos = 0
     end
 
-    local base = tonumber(sheet.RES_Total)
+    local base = tonumber(ficha.RES_Total)
 
     if not base then
         showMessage("RES_Total ausente na ficha.")
@@ -2634,6 +2635,10 @@ local function constructNew_HarryFicha()
     popup.height = 220
     popup.placement = "center"
     popup.drawContainer = true
+    popup.cancelable = true
+    popup.onCancelRequest = function()
+        popup:close()
+    end
 
     local root = GUI.newLayout()
     root.parent = popup
@@ -2660,7 +2665,7 @@ local function constructNew_HarryFicha()
 
     local edits = {}
 
-    local function addField(label, value, color, usarFerimentos)
+    local function addField(label, value, color, usarFerimentos, readOnly)
         local box = GUI.newLayout()
         box.parent = row
         box.align = "left"
@@ -2676,13 +2681,20 @@ local function constructNew_HarryFicha()
         l.text = label
         l.horzTextAlign = "center"
 
+        local fieldBox = GUI.newRectangle()
+        fieldBox.parent = box
+        fieldBox.align = "client"
+        fieldBox.color = "#333333"
+        fieldBox.strokeColor = color
+        fieldBox.strokeSize = 2
+
         local e = GUI.newEdit()
-        e.parent = box
+        e.parent = fieldBox
         e.align = "client"
         e.horzTextAlign = "center"
-        e.borderColor = color
-        e.strokeColor = color
-        e.borderWidth = 2
+        e.vertTextAlign = "center"
+        e.transparent = true
+        e.readOnly = readOnly == true
         e.text = tostring(value or 0)
 
         if usarFerimentos then
@@ -2705,20 +2717,21 @@ local function constructNew_HarryFicha()
         "Resistência",
         base,
         "#2ecc71",
-        false
+        false,
+        true
     )
 
     addField(
-        "Outro",
+        "Dano",
         0,
-        "#2ecc71",
+        "#e74c3c",
         false
     )
 
     addField(
-        "Ferimento",
+        "Ferimentos",
         tonumber(nodeRoot.ferimentos) or 0,
-        "#e74c3c",
+        "#8B0000",
         true
     )
 
@@ -2732,16 +2745,6 @@ local function constructNew_HarryFicha()
     buttons.parent = root
     buttons.align = "bottom"
     buttons.height = 34
-
-    local cancel = GUI.newButton()
-    cancel.parent = buttons
-    cancel.align = "right"
-    cancel.width = 100
-    cancel.text = "Cancelar"
-
-    cancel.onClick = function()
-        popup:close()
-    end
 
     local roll = GUI.newButton()
     roll.parent = buttons
@@ -2764,19 +2767,17 @@ local function constructNew_HarryFicha()
             return
         end
 
-        local penalidade = require("condicoes.lua").penalidade(nodeRoot, "fisico")
-        local total = r + o - f + penalidade
+        local total = r - o - f
 
         result.text = string.format(
-            "Resistência %d + Outro %d - Ferimento %d + Condição %d = %d",
+            "Resistência %d - Dano %d - Ferimentos %d = %d",
             r,
             o,
             f,
-            penalidade,
             total
         )
 
-        local mesa = rrpg.getMesaDe(sheet)
+        local mesa = rrpg.getMesaDe(ficha)
 
         if not mesa or not mesa.chat then
             showMessage("Chat indisponível.")
@@ -2853,18 +2854,19 @@ local function constructNew_HarryFicha()
     popup:show()
 end
 
-        function testeResistenciaEfeitoDialog()
+        function testeResistenciaEfeitoDialog(ficha)
+        ficha = ficha or sheet
         
         local function getSaveValor(tipo)
         if not tipo then return nil end
         local t = tostring(tipo):gsub("^%s+",""):gsub("%s+$","")
 
         if t == "Fortitude" then
-            return tonumber(sheet and sheet.FORT_Total)
+            return tonumber(ficha and ficha.FORT_Total)
         elseif t == "Reflexos" then
-            return tonumber(sheet and sheet.REF_Total)
+            return tonumber(ficha and ficha.REF_Total)
         elseif t == "Vontade" then
-            return tonumber(sheet and sheet.VON_Total)
+            return tonumber(ficha and ficha.VON_Total)
         end
 
         return nil
@@ -2873,7 +2875,7 @@ end
 
         Dialogs.choose("Tipo de Efeito", {"Fortitude", "Reflexos", "Vontade"}, function(selected, selectedIndex, tipo)
             if not tipo then
-            showMessage("OperaÃ§Ã£o cancelada.")
+            showMessage("Operação cancelada.")
             return
             end
 
@@ -2887,26 +2889,31 @@ end
             function(txt)
                 local mod = tonumber(txt)
                 if not mod then
-                showMessage("Valor invÃ¡lido. Digite um nÃºmero.")
+                showMessage("Valor inválido. Digite um número.")
                 return
                 end
 
                 local cd = 10 + mod
-                local mesa = rrpg.getMesaDe(sheet)
+                local mesa = rrpg.getMesaDe(ficha)
                 if not mesa or not mesa.chat then
-                showMessage("Chat indisponÃ­vel.")
+                showMessage("Chat indisponível.")
                 return
                 end
                 local chat = mesa.chat
 
-                local titulo = string.format((sheet.nomePersonagem and sheet.nomePersonagem .. " - " or "") ..  "Teste de Efeito (%s)  [Â§K2]CD %d[Â§K7] | SAVE %d", tipo, cd, save)
+                local titulo = string.format((ficha.nomePersonagem and ficha.nomePersonagem .. " - " or "") ..  "Teste de Efeito (%s)  [§K2]CD %d[§K7] | SAVE %d", tipo, cd, save)
                 local condicoes = require("condicoes.lua")
-                local penalidade = condicoes.penalidade(sheet, tipo == "Vontade" and "mental" or "fisico")
-                if penalidade ~= 0 then titulo = titulo .. " | Condição " .. penalidade end
-                local rolagem = rrpg.interpretarRolagem("1d20" .. condicoes.termo(save) .. condicoes.termo(penalidade))
+                local tipoCondicao = tipo == "Vontade" and "mental" or "fisico"
+                local modificadorCondicao = condicoes.penalidade(ficha, tipoCondicao)
+                if modificadorCondicao ~= 0 then
+                    titulo = titulo .. " | Mod. " .. tipoCondicao .. " " .. modificadorCondicao
+                end
+                local rolagem = rrpg.interpretarRolagem(
+                    "1d20" .. condicoes.termo(save) .. condicoes.termo(modificadorCondicao)
+                )
 
                 chat:rolarDados(rolagem, titulo, function(rolado)
-                -- extrai total compatÃ­vel com diferentes versÃµes
+                -- extrai total compatível com diferentes versões
                 local total = nil
                 if rolado and rolado.resultado then total = tonumber(rolado.resultado) end
                 if not total and rolado and rolado.somatoria then total = tonumber(rolado.somatoria) end
@@ -2923,16 +2930,16 @@ end
                 end
 
                 local estagios, tipoRes = estagiosDe5(margem)
-                local detalhe = string.format("Resultado: %d | Margem: %s | EstÃ¡gios: %d (%s)",
+                local detalhe = string.format("Resultado: %d | Margem: %s | Estágios: %d (%s)",
                                                 total,
                                                 margem >= 0 and ("+" .. margem) or tostring(margem),
                                                 estagios, tipoRes)
 
                 if tipoRes == "sucesso" then
                     if estagios >= 4 then
-                    chat:enviarMensagem("[Â§K1]O personagem Ignorou o Efeito.")
+                    chat:enviarMensagem("[§K1]O personagem Ignorou o Efeito.")
                     else
-                    chat:enviarMensagem(string.format("[Â§K1]Sucesso em %d EstÃ¡gio(s). Efeito reduzido.", estagios))
+                    chat:enviarMensagem(string.format("[§K1]Sucesso em %d Estágio(s). Efeito reduzido.", estagios))
                     end
                     chat:enviarMensagem(detalhe)
                     return
@@ -2940,19 +2947,19 @@ end
 
                 -- falhas graduais
                 if estagios == 1 then
-                    chat:enviarMensagem("[Â§K1]Falha em 1 EstÃ¡gio. Efeito parcial.")
+                    chat:enviarMensagem("[§K1]Falha em 1 Estágio. Efeito parcial.")
                 elseif estagios == 2 then
-                    chat:enviarMensagem("[Â§K1]Falha em 2 EstÃ¡gios. Efeito agravado.")
+                    chat:enviarMensagem("[§K1]Falha em 2 Estágios. Efeito agravado.")
                 elseif estagios == 3 then
-                    chat:enviarMensagem("[Â§K1]Falha em 3 EstÃ¡gios. Efeito severo.")
+                    chat:enviarMensagem("[§K1]Falha em 3 Estágios. Efeito severo.")
                 else -- 4
-                    chat:enviarMensagem("[Â§K1]Falha em 4 EstÃ¡gios. Efeito extremo.")
+                    chat:enviarMensagem("[§K1]Falha em 4 Estágios. Efeito extremo.")
                 end
 
                 chat:enviarMensagem(detalhe)
                 end)
             end,
-            function() showMessage("OperaÃ§Ã£o cancelada.") end
+            function() showMessage("Operação cancelada.") end
             )
         end)
         end
@@ -4396,7 +4403,7 @@ end
     obj.layout68 = GUI.fromHandle(_obj_newObject("layout"));
     obj.layout68:setParent(obj.scrollBox3);
     obj.layout68:setAlign("top");
-    obj.layout68:setHeight(100);
+    obj.layout68:setHeight(175);
     obj.layout68:setPadding({top=5, left=5});
     obj.layout68:setName("layout68");
 
@@ -4687,6 +4694,346 @@ end
     obj.edit166:setMin(0);
     obj.edit166:setName("edit166");
 
+    obj.linhaDefesasFeitico = GUI.fromHandle(_obj_newObject("layout"));
+    obj.linhaDefesasFeitico:setParent(obj.layout68);
+    obj.linhaDefesasFeitico:setName("linhaDefesasFeitico");
+    obj.linhaDefesasFeitico:setAlign("top");
+    obj.linhaDefesasFeitico:setHeight(70);
+    obj.linhaDefesasFeitico:setMargins({top=5, left=0});
+
+    obj.layout78 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout78:setParent(obj.linhaDefesasFeitico);
+    obj.layout78:setAlign("left");
+    obj.layout78:setMargins({left=5});
+    obj.layout78:setWidth(120);
+    obj.layout78:setHeight(70);
+    obj.layout78:setName("layout78");
+
+    obj.rectangle77 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle77:setParent(obj.layout78);
+    obj.rectangle77:setTop(5);
+    obj.rectangle77:setLeft(10);
+    obj.rectangle77:setColor("DarkSlateBlue");
+    obj.rectangle77:setWidth(100);
+    obj.rectangle77:setHeight(25);
+    obj.rectangle77:setName("rectangle77");
+
+    obj.FeiticoIniciativa = GUI.fromHandle(_obj_newObject("label"));
+    obj.FeiticoIniciativa:setParent(obj.rectangle77);
+    obj.FeiticoIniciativa:setName("FeiticoIniciativa");
+    obj.FeiticoIniciativa:setAlign("client");
+    obj.FeiticoIniciativa:setText("Iniciativa");
+    obj.FeiticoIniciativa:setHorzTextAlign("center");
+
+    obj.rectangle78 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle78:setParent(obj.layout78);
+    obj.rectangle78:setTop(30);
+    obj.rectangle78:setLeft(10);
+    obj.rectangle78:setColor("#333333");
+    obj.rectangle78:setWidth(100);
+    obj.rectangle78:setHeight(25);
+    obj.rectangle78:setName("rectangle78");
+
+    obj.label116 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label116:setParent(obj.rectangle78);
+    obj.label116:setField("INI_Total");
+    obj.label116:setAlign("client");
+    obj.label116:setHorzTextAlign("center");
+    obj.label116:setVertTextAlign("center");
+    obj.label116:setName("label116");
+
+    obj.layout79 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout79:setParent(obj.linhaDefesasFeitico);
+    obj.layout79:setAlign("left");
+    obj.layout79:setMargins({left=5});
+    obj.layout79:setWidth(120);
+    obj.layout79:setHeight(70);
+    obj.layout79:setName("layout79");
+
+    obj.rectangle79 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle79:setParent(obj.layout79);
+    obj.rectangle79:setTop(5);
+    obj.rectangle79:setLeft(10);
+    obj.rectangle79:setColor("DarkSlateBlue");
+    obj.rectangle79:setWidth(100);
+    obj.rectangle79:setHeight(25);
+    obj.rectangle79:setName("rectangle79");
+
+    obj.FeiticoAparar = GUI.fromHandle(_obj_newObject("label"));
+    obj.FeiticoAparar:setParent(obj.rectangle79);
+    obj.FeiticoAparar:setName("FeiticoAparar");
+    obj.FeiticoAparar:setAlign("client");
+    obj.FeiticoAparar:setText("Aparar");
+    obj.FeiticoAparar:setHorzTextAlign("center");
+
+    obj.rectangle80 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle80:setParent(obj.layout79);
+    obj.rectangle80:setTop(30);
+    obj.rectangle80:setLeft(10);
+    obj.rectangle80:setColor("#333333");
+    obj.rectangle80:setWidth(100);
+    obj.rectangle80:setHeight(25);
+    obj.rectangle80:setName("rectangle80");
+
+    obj.label117 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label117:setParent(obj.rectangle80);
+    obj.label117:setField("APA_Total");
+    obj.label117:setAlign("client");
+    obj.label117:setHorzTextAlign("center");
+    obj.label117:setVertTextAlign("center");
+    obj.label117:setName("label117");
+
+    obj.layout80 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout80:setParent(obj.linhaDefesasFeitico);
+    obj.layout80:setAlign("left");
+    obj.layout80:setMargins({left=5});
+    obj.layout80:setWidth(120);
+    obj.layout80:setHeight(70);
+    obj.layout80:setName("layout80");
+
+    obj.rectangle81 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle81:setParent(obj.layout80);
+    obj.rectangle81:setTop(5);
+    obj.rectangle81:setLeft(10);
+    obj.rectangle81:setColor("DarkSlateBlue");
+    obj.rectangle81:setWidth(100);
+    obj.rectangle81:setHeight(25);
+    obj.rectangle81:setName("rectangle81");
+
+    obj.FeiticoFortitude = GUI.fromHandle(_obj_newObject("label"));
+    obj.FeiticoFortitude:setParent(obj.rectangle81);
+    obj.FeiticoFortitude:setName("FeiticoFortitude");
+    obj.FeiticoFortitude:setAlign("client");
+    obj.FeiticoFortitude:setText("Fortitude");
+    obj.FeiticoFortitude:setHorzTextAlign("center");
+
+    obj.rectangle82 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle82:setParent(obj.layout80);
+    obj.rectangle82:setTop(30);
+    obj.rectangle82:setLeft(10);
+    obj.rectangle82:setColor("#333333");
+    obj.rectangle82:setWidth(100);
+    obj.rectangle82:setHeight(25);
+    obj.rectangle82:setName("rectangle82");
+
+    obj.label118 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label118:setParent(obj.rectangle82);
+    obj.label118:setField("FORT_Total");
+    obj.label118:setAlign("client");
+    obj.label118:setHorzTextAlign("center");
+    obj.label118:setVertTextAlign("center");
+    obj.label118:setName("label118");
+
+    obj.layout81 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout81:setParent(obj.linhaDefesasFeitico);
+    obj.layout81:setAlign("left");
+    obj.layout81:setMargins({left=5});
+    obj.layout81:setWidth(120);
+    obj.layout81:setHeight(70);
+    obj.layout81:setName("layout81");
+
+    obj.rectangle83 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle83:setParent(obj.layout81);
+    obj.rectangle83:setTop(5);
+    obj.rectangle83:setLeft(10);
+    obj.rectangle83:setColor("DarkSlateBlue");
+    obj.rectangle83:setWidth(100);
+    obj.rectangle83:setHeight(25);
+    obj.rectangle83:setName("rectangle83");
+
+    obj.FeiticoReflexo = GUI.fromHandle(_obj_newObject("label"));
+    obj.FeiticoReflexo:setParent(obj.rectangle83);
+    obj.FeiticoReflexo:setName("FeiticoReflexo");
+    obj.FeiticoReflexo:setAlign("client");
+    obj.FeiticoReflexo:setText("Reflexo");
+    obj.FeiticoReflexo:setHorzTextAlign("center");
+
+    obj.rectangle84 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle84:setParent(obj.layout81);
+    obj.rectangle84:setTop(30);
+    obj.rectangle84:setLeft(10);
+    obj.rectangle84:setColor("#333333");
+    obj.rectangle84:setWidth(100);
+    obj.rectangle84:setHeight(25);
+    obj.rectangle84:setName("rectangle84");
+
+    obj.label119 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label119:setParent(obj.rectangle84);
+    obj.label119:setField("REF_Total");
+    obj.label119:setAlign("client");
+    obj.label119:setHorzTextAlign("center");
+    obj.label119:setVertTextAlign("center");
+    obj.label119:setName("label119");
+
+    obj.layout82 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout82:setParent(obj.linhaDefesasFeitico);
+    obj.layout82:setAlign("left");
+    obj.layout82:setMargins({left=5});
+    obj.layout82:setWidth(120);
+    obj.layout82:setHeight(70);
+    obj.layout82:setName("layout82");
+
+    obj.rectangle85 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle85:setParent(obj.layout82);
+    obj.rectangle85:setTop(5);
+    obj.rectangle85:setLeft(10);
+    obj.rectangle85:setColor("DarkSlateBlue");
+    obj.rectangle85:setWidth(100);
+    obj.rectangle85:setHeight(25);
+    obj.rectangle85:setName("rectangle85");
+
+    obj.FeiticoResistencia = GUI.fromHandle(_obj_newObject("label"));
+    obj.FeiticoResistencia:setParent(obj.rectangle85);
+    obj.FeiticoResistencia:setName("FeiticoResistencia");
+    obj.FeiticoResistencia:setAlign("client");
+    obj.FeiticoResistencia:setText("Resistência");
+    obj.FeiticoResistencia:setHorzTextAlign("center");
+
+    obj.rectangle86 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle86:setParent(obj.layout82);
+    obj.rectangle86:setTop(30);
+    obj.rectangle86:setLeft(10);
+    obj.rectangle86:setColor("#333333");
+    obj.rectangle86:setWidth(100);
+    obj.rectangle86:setHeight(25);
+    obj.rectangle86:setName("rectangle86");
+
+    obj.label120 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label120:setParent(obj.rectangle86);
+    obj.label120:setField("RES_Total");
+    obj.label120:setAlign("client");
+    obj.label120:setHorzTextAlign("center");
+    obj.label120:setVertTextAlign("center");
+    obj.label120:setName("label120");
+
+    obj.layout83 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout83:setParent(obj.linhaDefesasFeitico);
+    obj.layout83:setAlign("left");
+    obj.layout83:setMargins({left=5});
+    obj.layout83:setWidth(120);
+    obj.layout83:setHeight(70);
+    obj.layout83:setName("layout83");
+
+    obj.rectangle87 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle87:setParent(obj.layout83);
+    obj.rectangle87:setTop(5);
+    obj.rectangle87:setLeft(10);
+    obj.rectangle87:setColor("DarkSlateBlue");
+    obj.rectangle87:setWidth(100);
+    obj.rectangle87:setHeight(25);
+    obj.rectangle87:setName("rectangle87");
+
+    obj.FeiticoVontade = GUI.fromHandle(_obj_newObject("label"));
+    obj.FeiticoVontade:setParent(obj.rectangle87);
+    obj.FeiticoVontade:setName("FeiticoVontade");
+    obj.FeiticoVontade:setAlign("client");
+    obj.FeiticoVontade:setText("Vontade");
+    obj.FeiticoVontade:setHorzTextAlign("center");
+
+    obj.rectangle88 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle88:setParent(obj.layout83);
+    obj.rectangle88:setTop(30);
+    obj.rectangle88:setLeft(10);
+    obj.rectangle88:setColor("#333333");
+    obj.rectangle88:setWidth(100);
+    obj.rectangle88:setHeight(25);
+    obj.rectangle88:setName("rectangle88");
+
+    obj.label121 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label121:setParent(obj.rectangle88);
+    obj.label121:setField("VON_Total");
+    obj.label121:setAlign("client");
+    obj.label121:setHorzTextAlign("center");
+    obj.label121:setVertTextAlign("center");
+    obj.label121:setName("label121");
+
+    obj.layout84 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout84:setParent(obj.linhaDefesasFeitico);
+    obj.layout84:setAlign("left");
+    obj.layout84:setMargins({left=5});
+    obj.layout84:setWidth(120);
+    obj.layout84:setHeight(70);
+    obj.layout84:setName("layout84");
+
+    obj.rectangle89 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle89:setParent(obj.layout84);
+    obj.rectangle89:setTop(5);
+    obj.rectangle89:setLeft(10);
+    obj.rectangle89:setColor("#5B0B0B");
+    obj.rectangle89:setStrokeColor("#8B0000");
+    obj.rectangle89:setStrokeSize(2);
+    obj.rectangle89:setWidth(100);
+    obj.rectangle89:setHeight(25);
+    obj.rectangle89:setName("rectangle89");
+
+    obj.label122 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label122:setParent(obj.rectangle89);
+    obj.label122:setAlign("client");
+    obj.label122:setText("Ferimentos");
+    obj.label122:setHorzTextAlign("center");
+    obj.label122:setName("label122");
+
+    obj.rectangle90 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle90:setParent(obj.layout84);
+    obj.rectangle90:setTop(30);
+    obj.rectangle90:setLeft(10);
+    obj.rectangle90:setColor("#333333");
+    obj.rectangle90:setStrokeColor("#8B0000");
+    obj.rectangle90:setStrokeSize(2);
+    obj.rectangle90:setWidth(100);
+    obj.rectangle90:setHeight(25);
+    obj.rectangle90:setName("rectangle90");
+
+    obj.edit167 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit167:setParent(obj.rectangle90);
+    obj.edit167:setAlign("client");
+    obj.edit167:setField("ferimentos");
+    obj.edit167:setHorzTextAlign("center");
+    obj.edit167:setVertTextAlign("center");
+    obj.edit167:setType("number");
+    obj.edit167:setMin(0);
+    obj.edit167:setName("edit167");
+
+    obj.botaoTesteDano = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.botaoTesteDano:setParent(obj.linhaDefesasFeitico);
+    obj.botaoTesteDano:setName("botaoTesteDano");
+    obj.botaoTesteDano:setAlign("left");
+    obj.botaoTesteDano:setWidth(185);
+    obj.botaoTesteDano:setHeight(45);
+    obj.botaoTesteDano:setMargins({left=5, top=10});
+    obj.botaoTesteDano:setColor("#333333");
+    obj.botaoTesteDano:setStrokeColor("#555555");
+    obj.botaoTesteDano:setStrokeSize(1);
+
+    obj.label123 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label123:setParent(obj.botaoTesteDano);
+    obj.label123:setAlign("client");
+    obj.label123:setText("Teste de Resistência a Dano");
+    obj.label123:setHorzTextAlign("center");
+    obj.label123:setVertTextAlign("center");
+    obj.label123:setWordWrap(true);
+    obj.label123:setName("label123");
+
+    obj.botaoTesteEfeito = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.botaoTesteEfeito:setParent(obj.linhaDefesasFeitico);
+    obj.botaoTesteEfeito:setName("botaoTesteEfeito");
+    obj.botaoTesteEfeito:setAlign("left");
+    obj.botaoTesteEfeito:setWidth(140);
+    obj.botaoTesteEfeito:setHeight(45);
+    obj.botaoTesteEfeito:setMargins({left=5, top=10});
+    obj.botaoTesteEfeito:setColor("#333333");
+    obj.botaoTesteEfeito:setStrokeColor("#555555");
+    obj.botaoTesteEfeito:setStrokeSize(1);
+
+    obj.label124 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label124:setParent(obj.botaoTesteEfeito);
+    obj.label124:setAlign("client");
+    obj.label124:setText("Teste de Efeito");
+    obj.label124:setHorzTextAlign("center");
+    obj.label124:setVertTextAlign("center");
+    obj.label124:setWordWrap(true);
+    obj.label124:setName("label124");
+
     obj.aqui = GUI.fromHandle(_obj_newObject("layout"));
     obj.aqui:setParent(obj.scrollBox3);
     obj.aqui:setName("aqui");
@@ -4694,16 +5041,16 @@ end
     obj.aqui:setHeight(850);
     obj.aqui:setPadding({top=5, left=5});
 
-    obj.layout78 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout78:setParent(obj.aqui);
-    obj.layout78:setLeft(20);
-    obj.layout78:setTop(15);
-    obj.layout78:setWidth(600);
-    obj.layout78:setHeight(35);
-    obj.layout78:setName("layout78");
+    obj.layout85 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout85:setParent(obj.aqui);
+    obj.layout85:setLeft(20);
+    obj.layout85:setTop(15);
+    obj.layout85:setWidth(600);
+    obj.layout85:setHeight(35);
+    obj.layout85:setName("layout85");
 
     obj.button6 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button6:setParent(obj.layout78);
+    obj.button6:setParent(obj.layout85);
     obj.button6:setAlign("left");
     obj.button6:setMargins({left=20});
     obj.button6:setHeight(25);
@@ -4712,7 +5059,7 @@ end
     obj.button6:setName("button6");
 
     obj.button7 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button7:setParent(obj.layout78);
+    obj.button7:setParent(obj.layout85);
     obj.button7:setAlign("left");
     obj.button7:setHeight(25);
     obj.button7:setText("Ordenar");
@@ -4721,7 +5068,7 @@ end
     obj.button7:setName("button7");
 
     obj.button8 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button8:setParent(obj.layout78);
+    obj.button8:setParent(obj.layout85);
     obj.button8:setAlign("left");
     obj.button8:setText("Atualizar Feitiços");
     obj.button8:setWidth(120);
@@ -4736,17 +5083,17 @@ end
     obj.painelFeiticos:setHeight(700);
     obj.painelFeiticos:setWidth(1200);
 
-    obj.rectangle77 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle77:setParent(obj.painelFeiticos);
-    obj.rectangle77:setColor("#444444");
-    obj.rectangle77:setWidth(200);
-    obj.rectangle77:setAlign("left");
-    obj.rectangle77:setStrokeColor("#333333");
-    obj.rectangle77:setStrokeSize(2);
-    obj.rectangle77:setName("rectangle77");
+    obj.rectangle91 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle91:setParent(obj.painelFeiticos);
+    obj.rectangle91:setColor("#444444");
+    obj.rectangle91:setWidth(200);
+    obj.rectangle91:setAlign("left");
+    obj.rectangle91:setStrokeColor("#333333");
+    obj.rectangle91:setStrokeSize(2);
+    obj.rectangle91:setName("rectangle91");
 
     obj.rclMagias = GUI.fromHandle(_obj_newObject("recordList"));
-    obj.rclMagias:setParent(obj.rectangle77);
+    obj.rclMagias:setParent(obj.rectangle91);
     obj.rclMagias:setName("rclMagias");
     obj.rclMagias:setField("magias");
     obj.rclMagias:setItemHeight(45);
@@ -4779,30 +5126,30 @@ end
     obj.cabecalhoFeitico:setAlign("top");
     obj.cabecalhoFeitico:setHeight(210);
 
-    obj.layout79 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout79:setParent(obj.cabecalhoFeitico);
-    obj.layout79:setAlign("left");
-    obj.layout79:setMargins({left=10});
-    obj.layout79:setWidth(180);
-    obj.layout79:setName("layout79");
+    obj.layout86 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout86:setParent(obj.cabecalhoFeitico);
+    obj.layout86:setAlign("left");
+    obj.layout86:setMargins({left=10});
+    obj.layout86:setWidth(180);
+    obj.layout86:setName("layout86");
 
-    obj.rectangle78 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle78:setParent(obj.layout79);
-    obj.rectangle78:setAlign("top");
-    obj.rectangle78:setColor("DarkSlateBlue");
-    obj.rectangle78:setMargins({left=60,right=60,top=5});
-    obj.rectangle78:setHeight(20);
-    obj.rectangle78:setName("rectangle78");
+    obj.rectangle92 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle92:setParent(obj.layout86);
+    obj.rectangle92:setAlign("top");
+    obj.rectangle92:setColor("DarkSlateBlue");
+    obj.rectangle92:setMargins({left=60,right=60,top=5});
+    obj.rectangle92:setHeight(20);
+    obj.rectangle92:setName("rectangle92");
 
-    obj.label116 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label116:setParent(obj.rectangle78);
-    obj.label116:setAlign("client");
-    obj.label116:setText("Nome");
-    obj.label116:setHorzTextAlign("center");
-    obj.label116:setName("label116");
+    obj.label125 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label125:setParent(obj.rectangle92);
+    obj.label125:setAlign("client");
+    obj.label125:setText("Nome");
+    obj.label125:setHorzTextAlign("center");
+    obj.label125:setName("label125");
 
     obj.nome = GUI.fromHandle(_obj_newObject("edit"));
-    obj.nome:setParent(obj.layout79);
+    obj.nome:setParent(obj.layout86);
     obj.nome:setName("nome");
     lfm_setPropAsString(obj.nome, "fontStyle", "bold italic");
     obj.nome:setFontSize(15);
@@ -4812,23 +5159,23 @@ end
     obj.nome:setField("nome");
     obj.nome:setHitTest(true);
 
-    obj.rectangle79 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle79:setParent(obj.layout79);
-    obj.rectangle79:setAlign("top");
-    obj.rectangle79:setColor("DarkSlateBlue");
-    obj.rectangle79:setMargins({left=60,right=60,top=5});
-    obj.rectangle79:setHeight(20);
-    obj.rectangle79:setName("rectangle79");
+    obj.rectangle93 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle93:setParent(obj.layout86);
+    obj.rectangle93:setAlign("top");
+    obj.rectangle93:setColor("DarkSlateBlue");
+    obj.rectangle93:setMargins({left=60,right=60,top=5});
+    obj.rectangle93:setHeight(20);
+    obj.rectangle93:setName("rectangle93");
 
-    obj.label117 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label117:setParent(obj.rectangle79);
-    obj.label117:setAlign("client");
-    obj.label117:setText("Escola");
-    obj.label117:setHorzTextAlign("center");
-    obj.label117:setName("label117");
+    obj.label126 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label126:setParent(obj.rectangle93);
+    obj.label126:setAlign("client");
+    obj.label126:setText("Escola");
+    obj.label126:setHorzTextAlign("center");
+    obj.label126:setName("label126");
 
     obj.escola = GUI.fromHandle(_obj_newObject("edit"));
-    obj.escola:setParent(obj.layout79);
+    obj.escola:setParent(obj.layout86);
     obj.escola:setName("escola");
     obj.escola:setHorzTextAlign("center");
     obj.escola:setHeight(27);
@@ -4837,23 +5184,23 @@ end
     obj.escola:setReadOnly(true);
     obj.escola:setField("escola");
 
-    obj.rectangle80 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle80:setParent(obj.layout79);
-    obj.rectangle80:setAlign("top");
-    obj.rectangle80:setColor("DarkSlateBlue");
-    obj.rectangle80:setMargins({left=60,right=60,top=5});
-    obj.rectangle80:setHeight(20);
-    obj.rectangle80:setName("rectangle80");
+    obj.rectangle94 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle94:setParent(obj.layout86);
+    obj.rectangle94:setAlign("top");
+    obj.rectangle94:setColor("DarkSlateBlue");
+    obj.rectangle94:setMargins({left=60,right=60,top=5});
+    obj.rectangle94:setHeight(20);
+    obj.rectangle94:setName("rectangle94");
 
-    obj.label118 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label118:setParent(obj.rectangle80);
-    obj.label118:setAlign("client");
-    obj.label118:setText("Ação");
-    obj.label118:setHorzTextAlign("center");
-    obj.label118:setName("label118");
+    obj.label127 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label127:setParent(obj.rectangle94);
+    obj.label127:setAlign("client");
+    obj.label127:setText("Ação");
+    obj.label127:setHorzTextAlign("center");
+    obj.label127:setName("label127");
 
     obj.tipo = GUI.fromHandle(_obj_newObject("edit"));
-    obj.tipo:setParent(obj.layout79);
+    obj.tipo:setParent(obj.layout86);
     obj.tipo:setName("tipo");
     obj.tipo:setHorzTextAlign("center");
     obj.tipo:setHeight(27);
@@ -4862,46 +5209,46 @@ end
     obj.tipo:setReadOnly(true);
     obj.tipo:setField("tipo");
 
-    obj.layout80 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout80:setParent(obj.cabecalhoFeitico);
-    obj.layout80:setAlign("left");
-    obj.layout80:setWidth(530);
-    obj.layout80:setName("layout80");
+    obj.layout87 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout87:setParent(obj.cabecalhoFeitico);
+    obj.layout87:setAlign("left");
+    obj.layout87:setWidth(530);
+    obj.layout87:setName("layout87");
 
-    obj.layout81 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout81:setParent(obj.layout80);
-    obj.layout81:setAlign("top");
-    obj.layout81:setHeight(55);
-    obj.layout81:setName("layout81");
+    obj.layout88 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout88:setParent(obj.layout87);
+    obj.layout88:setAlign("top");
+    obj.layout88:setHeight(55);
+    obj.layout88:setName("layout88");
 
-    obj.layout82 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout82:setParent(obj.layout81);
-    obj.layout82:setAlign("left");
-    obj.layout82:setMargins({left=10});
-    obj.layout82:setWidth(160);
-    obj.layout82:setName("layout82");
+    obj.layout89 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout89:setParent(obj.layout88);
+    obj.layout89:setAlign("left");
+    obj.layout89:setMargins({left=10});
+    obj.layout89:setWidth(160);
+    obj.layout89:setName("layout89");
 
-    obj.rectangle81 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle81:setParent(obj.layout82);
-    obj.rectangle81:setTop(7);
-    obj.rectangle81:setLeft(27);
-    obj.rectangle81:setColor("DarkSlateBlue");
-    obj.rectangle81:setWidth(80);
-    obj.rectangle81:setHeight(20);
-    obj.rectangle81:setName("rectangle81");
+    obj.rectangle95 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle95:setParent(obj.layout89);
+    obj.rectangle95:setTop(7);
+    obj.rectangle95:setLeft(27);
+    obj.rectangle95:setColor("DarkSlateBlue");
+    obj.rectangle95:setWidth(80);
+    obj.rectangle95:setHeight(20);
+    obj.rectangle95:setName("rectangle95");
 
-    obj.label119 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label119:setParent(obj.rectangle81);
-    obj.label119:setAlign("left");
-    obj.label119:setWidth(50);
-    obj.label119:setMargins({left=4});
-    obj.label119:setText("Grad");
-    obj.label119:setHorzTextAlign("center");
-    obj.label119:setFontColor("white");
-    obj.label119:setName("label119");
+    obj.label128 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label128:setParent(obj.rectangle95);
+    obj.label128:setAlign("left");
+    obj.label128:setWidth(50);
+    obj.label128:setMargins({left=4});
+    obj.label128:setText("Grad");
+    obj.label128:setHorzTextAlign("center");
+    obj.label128:setFontColor("white");
+    obj.label128:setName("label128");
 
     obj.GradGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.GradGradBadge:setParent(obj.rectangle81);
+    obj.GradGradBadge:setParent(obj.rectangle95);
     obj.GradGradBadge:setName("GradGradBadge");
     obj.GradGradBadge:setAlign("right");
     obj.GradGradBadge:setWidth(25);
@@ -4914,47 +5261,47 @@ end
     lfm_setPropAsString(obj.GradGradBadge, "fontStyle", "bold");
     obj.GradGradBadge:setReadOnly(true);
 
-    obj.layout83 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout83:setParent(obj.layout82);
-    obj.layout83:setTop(27);
-    obj.layout83:setWidth(160);
-    obj.layout83:setHeight(25);
-    obj.layout83:setName("layout83");
-
-    obj.edit167 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit167:setParent(obj.layout83);
-    obj.edit167:setTop(0);
-    obj.edit167:setWidth(160);
-    obj.edit167:setHeight(25);
-    obj.edit167:setField("Grad_name");
-    obj.edit167:setHorzTextAlign("center");
-    obj.edit167:setName("edit167");
+    obj.layout90 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout90:setParent(obj.layout89);
+    obj.layout90:setTop(27);
+    obj.layout90:setWidth(160);
+    obj.layout90:setHeight(25);
+    obj.layout90:setName("layout90");
 
     obj.edit168 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit168:setParent(obj.layout83);
+    obj.edit168:setParent(obj.layout90);
     obj.edit168:setTop(0);
     obj.edit168:setWidth(160);
     obj.edit168:setHeight(25);
-    obj.edit168:setField("Grad_array");
+    obj.edit168:setField("Grad_name");
     obj.edit168:setHorzTextAlign("center");
     obj.edit168:setName("edit168");
 
     obj.edit169 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit169:setParent(obj.layout83);
+    obj.edit169:setParent(obj.layout90);
     obj.edit169:setTop(0);
     obj.edit169:setWidth(160);
     obj.edit169:setHeight(25);
-    obj.edit169:setField("Grad_grad");
+    obj.edit169:setField("Grad_array");
     obj.edit169:setHorzTextAlign("center");
     obj.edit169:setName("edit169");
 
+    obj.edit170 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit170:setParent(obj.layout90);
+    obj.edit170:setTop(0);
+    obj.edit170:setWidth(160);
+    obj.edit170:setHeight(25);
+    obj.edit170:setField("Grad_grad");
+    obj.edit170:setHorzTextAlign("center");
+    obj.edit170:setName("edit170");
+
     obj.dataLink4 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink4:setParent(obj.layout83);
+    obj.dataLink4:setParent(obj.layout90);
     obj.dataLink4:setField("Grad_grad");
     obj.dataLink4:setName("dataLink4");
 
     obj.Grad = GUI.fromHandle(_obj_newObject("edit"));
-    obj.Grad:setParent(obj.layout83);
+    obj.Grad:setParent(obj.layout90);
     obj.Grad:setName("Grad");
     obj.Grad:setTop(0);
     obj.Grad:setWidth(160);
@@ -4965,47 +5312,47 @@ end
     obj.Grad:setHint("");
 
     obj.button9 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button9:setParent(obj.layout83);
+    obj.button9:setParent(obj.layout90);
     obj.button9:setText("-");
     obj.button9:setAlign("left");
     obj.button9:setWidth(20);
     obj.button9:setName("button9");
 
     obj.button10 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button10:setParent(obj.layout83);
+    obj.button10:setParent(obj.layout90);
     obj.button10:setText("+");
     obj.button10:setAlign("right");
     obj.button10:setWidth(20);
     obj.button10:setName("button10");
 
-    obj.layout84 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout84:setParent(obj.layout81);
-    obj.layout84:setAlign("left");
-    obj.layout84:setMargins({left=10});
-    obj.layout84:setWidth(160);
-    obj.layout84:setName("layout84");
+    obj.layout91 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout91:setParent(obj.layout88);
+    obj.layout91:setAlign("left");
+    obj.layout91:setMargins({left=10});
+    obj.layout91:setWidth(160);
+    obj.layout91:setName("layout91");
 
-    obj.rectangle82 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle82:setParent(obj.layout84);
-    obj.rectangle82:setTop(7);
-    obj.rectangle82:setLeft(27);
-    obj.rectangle82:setColor("DarkSlateBlue");
-    obj.rectangle82:setWidth(80);
-    obj.rectangle82:setHeight(20);
-    obj.rectangle82:setName("rectangle82");
+    obj.rectangle96 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle96:setParent(obj.layout91);
+    obj.rectangle96:setTop(7);
+    obj.rectangle96:setLeft(27);
+    obj.rectangle96:setColor("DarkSlateBlue");
+    obj.rectangle96:setWidth(80);
+    obj.rectangle96:setHeight(20);
+    obj.rectangle96:setName("rectangle96");
 
-    obj.label120 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label120:setParent(obj.rectangle82);
-    obj.label120:setAlign("left");
-    obj.label120:setWidth(50);
-    obj.label120:setMargins({left=4});
-    obj.label120:setText("CD");
-    obj.label120:setHorzTextAlign("center");
-    obj.label120:setFontColor("white");
-    obj.label120:setName("label120");
+    obj.label129 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label129:setParent(obj.rectangle96);
+    obj.label129:setAlign("left");
+    obj.label129:setWidth(50);
+    obj.label129:setMargins({left=4});
+    obj.label129:setText("CD");
+    obj.label129:setHorzTextAlign("center");
+    obj.label129:setFontColor("white");
+    obj.label129:setName("label129");
 
     obj.CDGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.CDGradBadge:setParent(obj.rectangle82);
+    obj.CDGradBadge:setParent(obj.rectangle96);
     obj.CDGradBadge:setName("CDGradBadge");
     obj.CDGradBadge:setAlign("right");
     obj.CDGradBadge:setWidth(25);
@@ -5018,47 +5365,47 @@ end
     lfm_setPropAsString(obj.CDGradBadge, "fontStyle", "bold");
     obj.CDGradBadge:setReadOnly(true);
 
-    obj.layout85 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout85:setParent(obj.layout84);
-    obj.layout85:setTop(27);
-    obj.layout85:setWidth(160);
-    obj.layout85:setHeight(25);
-    obj.layout85:setName("layout85");
-
-    obj.edit170 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit170:setParent(obj.layout85);
-    obj.edit170:setTop(0);
-    obj.edit170:setWidth(160);
-    obj.edit170:setHeight(25);
-    obj.edit170:setField("CD_name");
-    obj.edit170:setHorzTextAlign("center");
-    obj.edit170:setName("edit170");
+    obj.layout92 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout92:setParent(obj.layout91);
+    obj.layout92:setTop(27);
+    obj.layout92:setWidth(160);
+    obj.layout92:setHeight(25);
+    obj.layout92:setName("layout92");
 
     obj.edit171 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit171:setParent(obj.layout85);
+    obj.edit171:setParent(obj.layout92);
     obj.edit171:setTop(0);
     obj.edit171:setWidth(160);
     obj.edit171:setHeight(25);
-    obj.edit171:setField("CD_array");
+    obj.edit171:setField("CD_name");
     obj.edit171:setHorzTextAlign("center");
     obj.edit171:setName("edit171");
 
     obj.edit172 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit172:setParent(obj.layout85);
+    obj.edit172:setParent(obj.layout92);
     obj.edit172:setTop(0);
     obj.edit172:setWidth(160);
     obj.edit172:setHeight(25);
-    obj.edit172:setField("CD_grad");
+    obj.edit172:setField("CD_array");
     obj.edit172:setHorzTextAlign("center");
     obj.edit172:setName("edit172");
 
+    obj.edit173 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit173:setParent(obj.layout92);
+    obj.edit173:setTop(0);
+    obj.edit173:setWidth(160);
+    obj.edit173:setHeight(25);
+    obj.edit173:setField("CD_grad");
+    obj.edit173:setHorzTextAlign("center");
+    obj.edit173:setName("edit173");
+
     obj.dataLink5 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink5:setParent(obj.layout85);
+    obj.dataLink5:setParent(obj.layout92);
     obj.dataLink5:setField("CD_grad");
     obj.dataLink5:setName("dataLink5");
 
     obj.CD = GUI.fromHandle(_obj_newObject("edit"));
-    obj.CD:setParent(obj.layout85);
+    obj.CD:setParent(obj.layout92);
     obj.CD:setName("CD");
     obj.CD:setTop(0);
     obj.CD:setWidth(160);
@@ -5069,86 +5416,86 @@ end
     obj.CD:setHint("");
 
     obj.button11 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button11:setParent(obj.layout85);
+    obj.button11:setParent(obj.layout92);
     obj.button11:setText("-");
     obj.button11:setAlign("left");
     obj.button11:setWidth(20);
     obj.button11:setName("button11");
 
     obj.button12 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button12:setParent(obj.layout85);
+    obj.button12:setParent(obj.layout92);
     obj.button12:setText("+");
     obj.button12:setAlign("right");
     obj.button12:setWidth(20);
     obj.button12:setName("button12");
 
-    obj.layout86 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout86:setParent(obj.layout81);
-    obj.layout86:setAlign("left");
-    obj.layout86:setMargins({left=10});
-    obj.layout86:setWidth(160);
-    obj.layout86:setName("layout86");
+    obj.layout93 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout93:setParent(obj.layout88);
+    obj.layout93:setAlign("left");
+    obj.layout93:setMargins({left=10});
+    obj.layout93:setWidth(160);
+    obj.layout93:setName("layout93");
 
-    obj.rectangle83 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle83:setParent(obj.layout86);
-    obj.rectangle83:setTop(7);
-    obj.rectangle83:setLeft(27);
-    obj.rectangle83:setColor("DarkSlateBlue");
-    obj.rectangle83:setWidth(80);
-    obj.rectangle83:setHeight(20);
-    obj.rectangle83:setName("rectangle83");
+    obj.rectangle97 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle97:setParent(obj.layout93);
+    obj.rectangle97:setTop(7);
+    obj.rectangle97:setLeft(27);
+    obj.rectangle97:setColor("DarkSlateBlue");
+    obj.rectangle97:setWidth(80);
+    obj.rectangle97:setHeight(20);
+    obj.rectangle97:setName("rectangle97");
 
-    obj.label121 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label121:setParent(obj.rectangle83);
-    obj.label121:setAlign("client");
-    obj.label121:setText("Efeito");
-    obj.label121:setHorzTextAlign("center");
-    obj.label121:setFontColor("white");
-    obj.label121:setName("label121");
+    obj.label130 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label130:setParent(obj.rectangle97);
+    obj.label130:setAlign("client");
+    obj.label130:setText("Efeito");
+    obj.label130:setHorzTextAlign("center");
+    obj.label130:setFontColor("white");
+    obj.label130:setName("label130");
 
-    obj.edit173 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit173:setParent(obj.layout86);
-    obj.edit173:setTop(27);
-    obj.edit173:setWidth(160);
-    obj.edit173:setHeight(25);
-    obj.edit173:setField("Efeito");
-    obj.edit173:setHorzTextAlign("center");
-    obj.edit173:setName("edit173");
+    obj.edit174 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit174:setParent(obj.layout93);
+    obj.edit174:setTop(27);
+    obj.edit174:setWidth(160);
+    obj.edit174:setHeight(25);
+    obj.edit174:setField("Efeito");
+    obj.edit174:setHorzTextAlign("center");
+    obj.edit174:setName("edit174");
 
-    obj.layout87 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout87:setParent(obj.layout80);
-    obj.layout87:setAlign("top");
-    obj.layout87:setHeight(55);
-    obj.layout87:setName("layout87");
+    obj.layout94 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout94:setParent(obj.layout87);
+    obj.layout94:setAlign("top");
+    obj.layout94:setHeight(55);
+    obj.layout94:setName("layout94");
 
-    obj.layout88 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout88:setParent(obj.layout87);
-    obj.layout88:setAlign("left");
-    obj.layout88:setMargins({left=10});
-    obj.layout88:setWidth(160);
-    obj.layout88:setName("layout88");
+    obj.layout95 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout95:setParent(obj.layout94);
+    obj.layout95:setAlign("left");
+    obj.layout95:setMargins({left=10});
+    obj.layout95:setWidth(160);
+    obj.layout95:setName("layout95");
 
-    obj.rectangle84 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle84:setParent(obj.layout88);
-    obj.rectangle84:setTop(7);
-    obj.rectangle84:setLeft(27);
-    obj.rectangle84:setColor("DarkSlateBlue");
-    obj.rectangle84:setWidth(80);
-    obj.rectangle84:setHeight(20);
-    obj.rectangle84:setName("rectangle84");
+    obj.rectangle98 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle98:setParent(obj.layout95);
+    obj.rectangle98:setTop(7);
+    obj.rectangle98:setLeft(27);
+    obj.rectangle98:setColor("DarkSlateBlue");
+    obj.rectangle98:setWidth(80);
+    obj.rectangle98:setHeight(20);
+    obj.rectangle98:setName("rectangle98");
 
-    obj.label122 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label122:setParent(obj.rectangle84);
-    obj.label122:setAlign("left");
-    obj.label122:setWidth(50);
-    obj.label122:setMargins({left=4});
-    obj.label122:setText("Poder");
-    obj.label122:setHorzTextAlign("center");
-    obj.label122:setFontColor("white");
-    obj.label122:setName("label122");
+    obj.label131 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label131:setParent(obj.rectangle98);
+    obj.label131:setAlign("left");
+    obj.label131:setWidth(50);
+    obj.label131:setMargins({left=4});
+    obj.label131:setText("Poder");
+    obj.label131:setHorzTextAlign("center");
+    obj.label131:setFontColor("white");
+    obj.label131:setName("label131");
 
     obj.PoderGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.PoderGradBadge:setParent(obj.rectangle84);
+    obj.PoderGradBadge:setParent(obj.rectangle98);
     obj.PoderGradBadge:setName("PoderGradBadge");
     obj.PoderGradBadge:setAlign("right");
     obj.PoderGradBadge:setWidth(25);
@@ -5161,47 +5508,47 @@ end
     lfm_setPropAsString(obj.PoderGradBadge, "fontStyle", "bold");
     obj.PoderGradBadge:setReadOnly(true);
 
-    obj.layout89 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout89:setParent(obj.layout88);
-    obj.layout89:setTop(27);
-    obj.layout89:setWidth(160);
-    obj.layout89:setHeight(25);
-    obj.layout89:setName("layout89");
-
-    obj.edit174 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit174:setParent(obj.layout89);
-    obj.edit174:setTop(0);
-    obj.edit174:setWidth(160);
-    obj.edit174:setHeight(25);
-    obj.edit174:setField("Poder_name");
-    obj.edit174:setHorzTextAlign("center");
-    obj.edit174:setName("edit174");
+    obj.layout96 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout96:setParent(obj.layout95);
+    obj.layout96:setTop(27);
+    obj.layout96:setWidth(160);
+    obj.layout96:setHeight(25);
+    obj.layout96:setName("layout96");
 
     obj.edit175 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit175:setParent(obj.layout89);
+    obj.edit175:setParent(obj.layout96);
     obj.edit175:setTop(0);
     obj.edit175:setWidth(160);
     obj.edit175:setHeight(25);
-    obj.edit175:setField("Poder_array");
+    obj.edit175:setField("Poder_name");
     obj.edit175:setHorzTextAlign("center");
     obj.edit175:setName("edit175");
 
     obj.edit176 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit176:setParent(obj.layout89);
+    obj.edit176:setParent(obj.layout96);
     obj.edit176:setTop(0);
     obj.edit176:setWidth(160);
     obj.edit176:setHeight(25);
-    obj.edit176:setField("Poder_grad");
+    obj.edit176:setField("Poder_array");
     obj.edit176:setHorzTextAlign("center");
     obj.edit176:setName("edit176");
 
+    obj.edit177 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit177:setParent(obj.layout96);
+    obj.edit177:setTop(0);
+    obj.edit177:setWidth(160);
+    obj.edit177:setHeight(25);
+    obj.edit177:setField("Poder_grad");
+    obj.edit177:setHorzTextAlign("center");
+    obj.edit177:setName("edit177");
+
     obj.dataLink6 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink6:setParent(obj.layout89);
+    obj.dataLink6:setParent(obj.layout96);
     obj.dataLink6:setField("Poder_grad");
     obj.dataLink6:setName("dataLink6");
 
     obj.Poder = GUI.fromHandle(_obj_newObject("edit"));
-    obj.Poder:setParent(obj.layout89);
+    obj.Poder:setParent(obj.layout96);
     obj.Poder:setName("Poder");
     obj.Poder:setTop(0);
     obj.Poder:setWidth(160);
@@ -5212,47 +5559,47 @@ end
     obj.Poder:setHint("");
 
     obj.button13 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button13:setParent(obj.layout89);
+    obj.button13:setParent(obj.layout96);
     obj.button13:setText("-");
     obj.button13:setAlign("left");
     obj.button13:setWidth(20);
     obj.button13:setName("button13");
 
     obj.button14 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button14:setParent(obj.layout89);
+    obj.button14:setParent(obj.layout96);
     obj.button14:setText("+");
     obj.button14:setAlign("right");
     obj.button14:setWidth(20);
     obj.button14:setName("button14");
 
-    obj.layout90 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout90:setParent(obj.layout87);
-    obj.layout90:setAlign("left");
-    obj.layout90:setMargins({left=10});
-    obj.layout90:setWidth(160);
-    obj.layout90:setName("layout90");
+    obj.layout97 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout97:setParent(obj.layout94);
+    obj.layout97:setAlign("left");
+    obj.layout97:setMargins({left=10});
+    obj.layout97:setWidth(160);
+    obj.layout97:setName("layout97");
 
-    obj.rectangle85 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle85:setParent(obj.layout90);
-    obj.rectangle85:setTop(7);
-    obj.rectangle85:setLeft(27);
-    obj.rectangle85:setColor("DarkSlateBlue");
-    obj.rectangle85:setWidth(80);
-    obj.rectangle85:setHeight(20);
-    obj.rectangle85:setName("rectangle85");
+    obj.rectangle99 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle99:setParent(obj.layout97);
+    obj.rectangle99:setTop(7);
+    obj.rectangle99:setLeft(27);
+    obj.rectangle99:setColor("DarkSlateBlue");
+    obj.rectangle99:setWidth(80);
+    obj.rectangle99:setHeight(20);
+    obj.rectangle99:setName("rectangle99");
 
-    obj.label123 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label123:setParent(obj.rectangle85);
-    obj.label123:setAlign("left");
-    obj.label123:setWidth(50);
-    obj.label123:setMargins({left=4});
-    obj.label123:setText("Dano");
-    obj.label123:setHorzTextAlign("center");
-    obj.label123:setFontColor("white");
-    obj.label123:setName("label123");
+    obj.label132 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label132:setParent(obj.rectangle99);
+    obj.label132:setAlign("left");
+    obj.label132:setWidth(50);
+    obj.label132:setMargins({left=4});
+    obj.label132:setText("Dano");
+    obj.label132:setHorzTextAlign("center");
+    obj.label132:setFontColor("white");
+    obj.label132:setName("label132");
 
     obj.DanoGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.DanoGradBadge:setParent(obj.rectangle85);
+    obj.DanoGradBadge:setParent(obj.rectangle99);
     obj.DanoGradBadge:setName("DanoGradBadge");
     obj.DanoGradBadge:setAlign("right");
     obj.DanoGradBadge:setWidth(25);
@@ -5265,47 +5612,47 @@ end
     lfm_setPropAsString(obj.DanoGradBadge, "fontStyle", "bold");
     obj.DanoGradBadge:setReadOnly(true);
 
-    obj.layout91 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout91:setParent(obj.layout90);
-    obj.layout91:setTop(27);
-    obj.layout91:setWidth(160);
-    obj.layout91:setHeight(25);
-    obj.layout91:setName("layout91");
-
-    obj.edit177 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit177:setParent(obj.layout91);
-    obj.edit177:setTop(0);
-    obj.edit177:setWidth(160);
-    obj.edit177:setHeight(25);
-    obj.edit177:setField("Dano_name");
-    obj.edit177:setHorzTextAlign("center");
-    obj.edit177:setName("edit177");
+    obj.layout98 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout98:setParent(obj.layout97);
+    obj.layout98:setTop(27);
+    obj.layout98:setWidth(160);
+    obj.layout98:setHeight(25);
+    obj.layout98:setName("layout98");
 
     obj.edit178 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit178:setParent(obj.layout91);
+    obj.edit178:setParent(obj.layout98);
     obj.edit178:setTop(0);
     obj.edit178:setWidth(160);
     obj.edit178:setHeight(25);
-    obj.edit178:setField("Dano_array");
+    obj.edit178:setField("Dano_name");
     obj.edit178:setHorzTextAlign("center");
     obj.edit178:setName("edit178");
 
     obj.edit179 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit179:setParent(obj.layout91);
+    obj.edit179:setParent(obj.layout98);
     obj.edit179:setTop(0);
     obj.edit179:setWidth(160);
     obj.edit179:setHeight(25);
-    obj.edit179:setField("Dano_grad");
+    obj.edit179:setField("Dano_array");
     obj.edit179:setHorzTextAlign("center");
     obj.edit179:setName("edit179");
 
+    obj.edit180 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit180:setParent(obj.layout98);
+    obj.edit180:setTop(0);
+    obj.edit180:setWidth(160);
+    obj.edit180:setHeight(25);
+    obj.edit180:setField("Dano_grad");
+    obj.edit180:setHorzTextAlign("center");
+    obj.edit180:setName("edit180");
+
     obj.dataLink7 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink7:setParent(obj.layout91);
+    obj.dataLink7:setParent(obj.layout98);
     obj.dataLink7:setField("Dano_grad");
     obj.dataLink7:setName("dataLink7");
 
     obj.Dano = GUI.fromHandle(_obj_newObject("edit"));
-    obj.Dano:setParent(obj.layout91);
+    obj.Dano:setParent(obj.layout98);
     obj.Dano:setName("Dano");
     obj.Dano:setTop(0);
     obj.Dano:setWidth(160);
@@ -5316,86 +5663,86 @@ end
     obj.Dano:setHint("");
 
     obj.button15 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button15:setParent(obj.layout91);
+    obj.button15:setParent(obj.layout98);
     obj.button15:setText("-");
     obj.button15:setAlign("left");
     obj.button15:setWidth(20);
     obj.button15:setName("button15");
 
     obj.button16 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button16:setParent(obj.layout91);
+    obj.button16:setParent(obj.layout98);
     obj.button16:setText("+");
     obj.button16:setAlign("right");
     obj.button16:setWidth(20);
     obj.button16:setName("button16");
 
-    obj.layout92 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout92:setParent(obj.layout87);
-    obj.layout92:setAlign("left");
-    obj.layout92:setMargins({left=10});
-    obj.layout92:setWidth(160);
-    obj.layout92:setName("layout92");
+    obj.layout99 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout99:setParent(obj.layout94);
+    obj.layout99:setAlign("left");
+    obj.layout99:setMargins({left=10});
+    obj.layout99:setWidth(160);
+    obj.layout99:setName("layout99");
 
-    obj.rectangle86 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle86:setParent(obj.layout92);
-    obj.rectangle86:setTop(7);
-    obj.rectangle86:setLeft(27);
-    obj.rectangle86:setColor("DarkSlateBlue");
-    obj.rectangle86:setWidth(80);
-    obj.rectangle86:setHeight(20);
-    obj.rectangle86:setName("rectangle86");
+    obj.rectangle100 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle100:setParent(obj.layout99);
+    obj.rectangle100:setTop(7);
+    obj.rectangle100:setLeft(27);
+    obj.rectangle100:setColor("DarkSlateBlue");
+    obj.rectangle100:setWidth(80);
+    obj.rectangle100:setHeight(20);
+    obj.rectangle100:setName("rectangle100");
 
-    obj.label124 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label124:setParent(obj.rectangle86);
-    obj.label124:setAlign("client");
-    obj.label124:setText("Bônus");
-    obj.label124:setHorzTextAlign("center");
-    obj.label124:setFontColor("white");
-    obj.label124:setName("label124");
+    obj.label133 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label133:setParent(obj.rectangle100);
+    obj.label133:setAlign("client");
+    obj.label133:setText("Bônus");
+    obj.label133:setHorzTextAlign("center");
+    obj.label133:setFontColor("white");
+    obj.label133:setName("label133");
 
-    obj.edit180 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit180:setParent(obj.layout92);
-    obj.edit180:setTop(27);
-    obj.edit180:setWidth(160);
-    obj.edit180:setHeight(25);
-    obj.edit180:setField("Bonus");
-    obj.edit180:setHorzTextAlign("center");
-    obj.edit180:setName("edit180");
+    obj.edit181 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit181:setParent(obj.layout99);
+    obj.edit181:setTop(27);
+    obj.edit181:setWidth(160);
+    obj.edit181:setHeight(25);
+    obj.edit181:setField("Bonus");
+    obj.edit181:setHorzTextAlign("center");
+    obj.edit181:setName("edit181");
 
-    obj.layout93 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout93:setParent(obj.layout80);
-    obj.layout93:setAlign("top");
-    obj.layout93:setHeight(55);
-    obj.layout93:setName("layout93");
+    obj.layout100 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout100:setParent(obj.layout87);
+    obj.layout100:setAlign("top");
+    obj.layout100:setHeight(55);
+    obj.layout100:setName("layout100");
 
-    obj.layout94 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout94:setParent(obj.layout93);
-    obj.layout94:setAlign("left");
-    obj.layout94:setMargins({left=10});
-    obj.layout94:setWidth(160);
-    obj.layout94:setName("layout94");
+    obj.layout101 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout101:setParent(obj.layout100);
+    obj.layout101:setAlign("left");
+    obj.layout101:setMargins({left=10});
+    obj.layout101:setWidth(160);
+    obj.layout101:setName("layout101");
 
-    obj.rectangle87 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle87:setParent(obj.layout94);
-    obj.rectangle87:setTop(7);
-    obj.rectangle87:setLeft(27);
-    obj.rectangle87:setColor("DarkSlateBlue");
-    obj.rectangle87:setWidth(80);
-    obj.rectangle87:setHeight(20);
-    obj.rectangle87:setName("rectangle87");
+    obj.rectangle101 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle101:setParent(obj.layout101);
+    obj.rectangle101:setTop(7);
+    obj.rectangle101:setLeft(27);
+    obj.rectangle101:setColor("DarkSlateBlue");
+    obj.rectangle101:setWidth(80);
+    obj.rectangle101:setHeight(20);
+    obj.rectangle101:setName("rectangle101");
 
-    obj.label125 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label125:setParent(obj.rectangle87);
-    obj.label125:setAlign("left");
-    obj.label125:setWidth(50);
-    obj.label125:setMargins({left=4});
-    obj.label125:setText("Range");
-    obj.label125:setHorzTextAlign("center");
-    obj.label125:setFontColor("white");
-    obj.label125:setName("label125");
+    obj.label134 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label134:setParent(obj.rectangle101);
+    obj.label134:setAlign("left");
+    obj.label134:setWidth(50);
+    obj.label134:setMargins({left=4});
+    obj.label134:setText("Range");
+    obj.label134:setHorzTextAlign("center");
+    obj.label134:setFontColor("white");
+    obj.label134:setName("label134");
 
     obj.RangeGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.RangeGradBadge:setParent(obj.rectangle87);
+    obj.RangeGradBadge:setParent(obj.rectangle101);
     obj.RangeGradBadge:setName("RangeGradBadge");
     obj.RangeGradBadge:setAlign("right");
     obj.RangeGradBadge:setWidth(25);
@@ -5408,47 +5755,47 @@ end
     lfm_setPropAsString(obj.RangeGradBadge, "fontStyle", "bold");
     obj.RangeGradBadge:setReadOnly(true);
 
-    obj.layout95 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout95:setParent(obj.layout94);
-    obj.layout95:setTop(27);
-    obj.layout95:setWidth(160);
-    obj.layout95:setHeight(25);
-    obj.layout95:setName("layout95");
-
-    obj.edit181 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit181:setParent(obj.layout95);
-    obj.edit181:setTop(0);
-    obj.edit181:setWidth(160);
-    obj.edit181:setHeight(25);
-    obj.edit181:setField("Range_name");
-    obj.edit181:setHorzTextAlign("center");
-    obj.edit181:setName("edit181");
+    obj.layout102 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout102:setParent(obj.layout101);
+    obj.layout102:setTop(27);
+    obj.layout102:setWidth(160);
+    obj.layout102:setHeight(25);
+    obj.layout102:setName("layout102");
 
     obj.edit182 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit182:setParent(obj.layout95);
+    obj.edit182:setParent(obj.layout102);
     obj.edit182:setTop(0);
     obj.edit182:setWidth(160);
     obj.edit182:setHeight(25);
-    obj.edit182:setField("Range_array");
+    obj.edit182:setField("Range_name");
     obj.edit182:setHorzTextAlign("center");
     obj.edit182:setName("edit182");
 
     obj.edit183 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit183:setParent(obj.layout95);
+    obj.edit183:setParent(obj.layout102);
     obj.edit183:setTop(0);
     obj.edit183:setWidth(160);
     obj.edit183:setHeight(25);
-    obj.edit183:setField("Range_grad");
+    obj.edit183:setField("Range_array");
     obj.edit183:setHorzTextAlign("center");
     obj.edit183:setName("edit183");
 
+    obj.edit184 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit184:setParent(obj.layout102);
+    obj.edit184:setTop(0);
+    obj.edit184:setWidth(160);
+    obj.edit184:setHeight(25);
+    obj.edit184:setField("Range_grad");
+    obj.edit184:setHorzTextAlign("center");
+    obj.edit184:setName("edit184");
+
     obj.dataLink8 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink8:setParent(obj.layout95);
+    obj.dataLink8:setParent(obj.layout102);
     obj.dataLink8:setField("Range_grad");
     obj.dataLink8:setName("dataLink8");
 
     obj.Range = GUI.fromHandle(_obj_newObject("edit"));
-    obj.Range:setParent(obj.layout95);
+    obj.Range:setParent(obj.layout102);
     obj.Range:setName("Range");
     obj.Range:setTop(0);
     obj.Range:setWidth(160);
@@ -5459,47 +5806,47 @@ end
     obj.Range:setHint("");
 
     obj.button17 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button17:setParent(obj.layout95);
+    obj.button17:setParent(obj.layout102);
     obj.button17:setText("-");
     obj.button17:setAlign("left");
     obj.button17:setWidth(20);
     obj.button17:setName("button17");
 
     obj.button18 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button18:setParent(obj.layout95);
+    obj.button18:setParent(obj.layout102);
     obj.button18:setText("+");
     obj.button18:setAlign("right");
     obj.button18:setWidth(20);
     obj.button18:setName("button18");
 
-    obj.layout96 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout96:setParent(obj.layout93);
-    obj.layout96:setAlign("left");
-    obj.layout96:setMargins({left=10});
-    obj.layout96:setWidth(160);
-    obj.layout96:setName("layout96");
+    obj.layout103 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout103:setParent(obj.layout100);
+    obj.layout103:setAlign("left");
+    obj.layout103:setMargins({left=10});
+    obj.layout103:setWidth(160);
+    obj.layout103:setName("layout103");
 
-    obj.rectangle88 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle88:setParent(obj.layout96);
-    obj.rectangle88:setTop(7);
-    obj.rectangle88:setLeft(27);
-    obj.rectangle88:setColor("DarkSlateBlue");
-    obj.rectangle88:setWidth(80);
-    obj.rectangle88:setHeight(20);
-    obj.rectangle88:setName("rectangle88");
+    obj.rectangle102 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle102:setParent(obj.layout103);
+    obj.rectangle102:setTop(7);
+    obj.rectangle102:setLeft(27);
+    obj.rectangle102:setColor("DarkSlateBlue");
+    obj.rectangle102:setWidth(80);
+    obj.rectangle102:setHeight(20);
+    obj.rectangle102:setName("rectangle102");
 
-    obj.label126 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label126:setParent(obj.rectangle88);
-    obj.label126:setAlign("left");
-    obj.label126:setWidth(50);
-    obj.label126:setMargins({left=4});
-    obj.label126:setText("Area");
-    obj.label126:setHorzTextAlign("center");
-    obj.label126:setFontColor("white");
-    obj.label126:setName("label126");
+    obj.label135 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label135:setParent(obj.rectangle102);
+    obj.label135:setAlign("left");
+    obj.label135:setWidth(50);
+    obj.label135:setMargins({left=4});
+    obj.label135:setText("Area");
+    obj.label135:setHorzTextAlign("center");
+    obj.label135:setFontColor("white");
+    obj.label135:setName("label135");
 
     obj.AreaGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.AreaGradBadge:setParent(obj.rectangle88);
+    obj.AreaGradBadge:setParent(obj.rectangle102);
     obj.AreaGradBadge:setName("AreaGradBadge");
     obj.AreaGradBadge:setAlign("right");
     obj.AreaGradBadge:setWidth(25);
@@ -5512,47 +5859,47 @@ end
     lfm_setPropAsString(obj.AreaGradBadge, "fontStyle", "bold");
     obj.AreaGradBadge:setReadOnly(true);
 
-    obj.layout97 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout97:setParent(obj.layout96);
-    obj.layout97:setTop(27);
-    obj.layout97:setWidth(160);
-    obj.layout97:setHeight(25);
-    obj.layout97:setName("layout97");
-
-    obj.edit184 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit184:setParent(obj.layout97);
-    obj.edit184:setTop(0);
-    obj.edit184:setWidth(160);
-    obj.edit184:setHeight(25);
-    obj.edit184:setField("Area_name");
-    obj.edit184:setHorzTextAlign("center");
-    obj.edit184:setName("edit184");
+    obj.layout104 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout104:setParent(obj.layout103);
+    obj.layout104:setTop(27);
+    obj.layout104:setWidth(160);
+    obj.layout104:setHeight(25);
+    obj.layout104:setName("layout104");
 
     obj.edit185 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit185:setParent(obj.layout97);
+    obj.edit185:setParent(obj.layout104);
     obj.edit185:setTop(0);
     obj.edit185:setWidth(160);
     obj.edit185:setHeight(25);
-    obj.edit185:setField("Area_array");
+    obj.edit185:setField("Area_name");
     obj.edit185:setHorzTextAlign("center");
     obj.edit185:setName("edit185");
 
     obj.edit186 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit186:setParent(obj.layout97);
+    obj.edit186:setParent(obj.layout104);
     obj.edit186:setTop(0);
     obj.edit186:setWidth(160);
     obj.edit186:setHeight(25);
-    obj.edit186:setField("Area_grad");
+    obj.edit186:setField("Area_array");
     obj.edit186:setHorzTextAlign("center");
     obj.edit186:setName("edit186");
 
+    obj.edit187 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit187:setParent(obj.layout104);
+    obj.edit187:setTop(0);
+    obj.edit187:setWidth(160);
+    obj.edit187:setHeight(25);
+    obj.edit187:setField("Area_grad");
+    obj.edit187:setHorzTextAlign("center");
+    obj.edit187:setName("edit187");
+
     obj.dataLink9 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink9:setParent(obj.layout97);
+    obj.dataLink9:setParent(obj.layout104);
     obj.dataLink9:setField("Area_grad");
     obj.dataLink9:setName("dataLink9");
 
     obj.Area = GUI.fromHandle(_obj_newObject("edit"));
-    obj.Area:setParent(obj.layout97);
+    obj.Area:setParent(obj.layout104);
     obj.Area:setName("Area");
     obj.Area:setTop(0);
     obj.Area:setWidth(160);
@@ -5563,47 +5910,47 @@ end
     obj.Area:setHint("");
 
     obj.button19 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button19:setParent(obj.layout97);
+    obj.button19:setParent(obj.layout104);
     obj.button19:setText("-");
     obj.button19:setAlign("left");
     obj.button19:setWidth(20);
     obj.button19:setName("button19");
 
     obj.button20 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button20:setParent(obj.layout97);
+    obj.button20:setParent(obj.layout104);
     obj.button20:setText("+");
     obj.button20:setAlign("right");
     obj.button20:setWidth(20);
     obj.button20:setName("button20");
 
-    obj.layout98 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout98:setParent(obj.layout93);
-    obj.layout98:setAlign("left");
-    obj.layout98:setMargins({left=10});
-    obj.layout98:setWidth(160);
-    obj.layout98:setName("layout98");
+    obj.layout105 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout105:setParent(obj.layout100);
+    obj.layout105:setAlign("left");
+    obj.layout105:setMargins({left=10});
+    obj.layout105:setWidth(160);
+    obj.layout105:setName("layout105");
 
-    obj.rectangle89 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle89:setParent(obj.layout98);
-    obj.rectangle89:setTop(7);
-    obj.rectangle89:setLeft(27);
-    obj.rectangle89:setColor("DarkSlateBlue");
-    obj.rectangle89:setWidth(80);
-    obj.rectangle89:setHeight(20);
-    obj.rectangle89:setName("rectangle89");
+    obj.rectangle103 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle103:setParent(obj.layout105);
+    obj.rectangle103:setTop(7);
+    obj.rectangle103:setLeft(27);
+    obj.rectangle103:setColor("DarkSlateBlue");
+    obj.rectangle103:setWidth(80);
+    obj.rectangle103:setHeight(20);
+    obj.rectangle103:setName("rectangle103");
 
-    obj.label127 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label127:setParent(obj.rectangle89);
-    obj.label127:setAlign("left");
-    obj.label127:setWidth(50);
-    obj.label127:setMargins({left=4});
-    obj.label127:setText("Duração");
-    obj.label127:setHorzTextAlign("center");
-    obj.label127:setFontColor("white");
-    obj.label127:setName("label127");
+    obj.label136 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label136:setParent(obj.rectangle103);
+    obj.label136:setAlign("left");
+    obj.label136:setWidth(50);
+    obj.label136:setMargins({left=4});
+    obj.label136:setText("Duração");
+    obj.label136:setHorzTextAlign("center");
+    obj.label136:setFontColor("white");
+    obj.label136:setName("label136");
 
     obj.DuracaoGradBadge = GUI.fromHandle(_obj_newObject("edit"));
-    obj.DuracaoGradBadge:setParent(obj.rectangle89);
+    obj.DuracaoGradBadge:setParent(obj.rectangle103);
     obj.DuracaoGradBadge:setName("DuracaoGradBadge");
     obj.DuracaoGradBadge:setAlign("right");
     obj.DuracaoGradBadge:setWidth(25);
@@ -5616,47 +5963,47 @@ end
     lfm_setPropAsString(obj.DuracaoGradBadge, "fontStyle", "bold");
     obj.DuracaoGradBadge:setReadOnly(true);
 
-    obj.layout99 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout99:setParent(obj.layout98);
-    obj.layout99:setTop(27);
-    obj.layout99:setWidth(160);
-    obj.layout99:setHeight(25);
-    obj.layout99:setName("layout99");
-
-    obj.edit187 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit187:setParent(obj.layout99);
-    obj.edit187:setTop(0);
-    obj.edit187:setWidth(160);
-    obj.edit187:setHeight(25);
-    obj.edit187:setField("Duracao_name");
-    obj.edit187:setHorzTextAlign("center");
-    obj.edit187:setName("edit187");
+    obj.layout106 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout106:setParent(obj.layout105);
+    obj.layout106:setTop(27);
+    obj.layout106:setWidth(160);
+    obj.layout106:setHeight(25);
+    obj.layout106:setName("layout106");
 
     obj.edit188 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit188:setParent(obj.layout99);
+    obj.edit188:setParent(obj.layout106);
     obj.edit188:setTop(0);
     obj.edit188:setWidth(160);
     obj.edit188:setHeight(25);
-    obj.edit188:setField("Duracao_array");
+    obj.edit188:setField("Duracao_name");
     obj.edit188:setHorzTextAlign("center");
     obj.edit188:setName("edit188");
 
     obj.edit189 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit189:setParent(obj.layout99);
+    obj.edit189:setParent(obj.layout106);
     obj.edit189:setTop(0);
     obj.edit189:setWidth(160);
     obj.edit189:setHeight(25);
-    obj.edit189:setField("Duracao_grad");
+    obj.edit189:setField("Duracao_array");
     obj.edit189:setHorzTextAlign("center");
     obj.edit189:setName("edit189");
 
+    obj.edit190 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit190:setParent(obj.layout106);
+    obj.edit190:setTop(0);
+    obj.edit190:setWidth(160);
+    obj.edit190:setHeight(25);
+    obj.edit190:setField("Duracao_grad");
+    obj.edit190:setHorzTextAlign("center");
+    obj.edit190:setName("edit190");
+
     obj.dataLink10 = GUI.fromHandle(_obj_newObject("dataLink"));
-    obj.dataLink10:setParent(obj.layout99);
+    obj.dataLink10:setParent(obj.layout106);
     obj.dataLink10:setField("Duracao_grad");
     obj.dataLink10:setName("dataLink10");
 
     obj.Duracao = GUI.fromHandle(_obj_newObject("edit"));
-    obj.Duracao:setParent(obj.layout99);
+    obj.Duracao:setParent(obj.layout106);
     obj.Duracao:setName("Duracao");
     obj.Duracao:setTop(0);
     obj.Duracao:setWidth(160);
@@ -5667,60 +6014,60 @@ end
     obj.Duracao:setHint("");
 
     obj.button21 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button21:setParent(obj.layout99);
+    obj.button21:setParent(obj.layout106);
     obj.button21:setText("-");
     obj.button21:setAlign("left");
     obj.button21:setWidth(20);
     obj.button21:setName("button21");
 
     obj.button22 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button22:setParent(obj.layout99);
+    obj.button22:setParent(obj.layout106);
     obj.button22:setText("+");
     obj.button22:setAlign("right");
     obj.button22:setWidth(20);
     obj.button22:setName("button22");
 
-    obj.layout100 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout100:setParent(obj.cabecalhoFeitico);
-    obj.layout100:setWidth(50);
-    obj.layout100:setAlign("left");
-    obj.layout100:setName("layout100");
+    obj.layout107 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout107:setParent(obj.cabecalhoFeitico);
+    obj.layout107:setWidth(50);
+    obj.layout107:setAlign("left");
+    obj.layout107:setName("layout107");
 
-    obj.rectangle90 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle90:setParent(obj.layout100);
-    obj.rectangle90:setTop(55);
-    obj.rectangle90:setLeft(5);
-    obj.rectangle90:setColor("purple");
-    obj.rectangle90:setWidth(40);
-    obj.rectangle90:setHeight(20);
-    obj.rectangle90:setName("rectangle90");
+    obj.rectangle104 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle104:setParent(obj.layout107);
+    obj.rectangle104:setTop(55);
+    obj.rectangle104:setLeft(5);
+    obj.rectangle104:setColor("purple");
+    obj.rectangle104:setWidth(40);
+    obj.rectangle104:setHeight(20);
+    obj.rectangle104:setName("rectangle104");
 
-    obj.label128 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label128:setParent(obj.rectangle90);
-    obj.label128:setAlign("client");
-    obj.label128:setText("Order");
-    obj.label128:setHorzTextAlign("center");
-    obj.label128:setName("label128");
+    obj.label137 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label137:setParent(obj.rectangle104);
+    obj.label137:setAlign("client");
+    obj.label137:setText("Order");
+    obj.label137:setHorzTextAlign("center");
+    obj.label137:setName("label137");
 
-    obj.edit190 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit190:setParent(obj.layout100);
-    obj.edit190:setTop(75);
-    obj.edit190:setLeft(5);
-    obj.edit190:setWidth(40);
-    obj.edit190:setHeight(25);
-    obj.edit190:setField("Order");
-    obj.edit190:setHorzTextAlign("center");
-    obj.edit190:setHint("Quanto menor mais acima na lista!");
-    obj.edit190:setName("edit190");
+    obj.edit191 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit191:setParent(obj.layout107);
+    obj.edit191:setTop(75);
+    obj.edit191:setLeft(5);
+    obj.edit191:setWidth(40);
+    obj.edit191:setHeight(25);
+    obj.edit191:setField("Order");
+    obj.edit191:setHorzTextAlign("center");
+    obj.edit191:setHint("Quanto menor mais acima na lista!");
+    obj.edit191:setName("edit191");
 
-    obj.layout101 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout101:setParent(obj.cabecalhoFeitico);
-    obj.layout101:setWidth(100);
-    obj.layout101:setAlign("left");
-    obj.layout101:setName("layout101");
+    obj.layout108 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout108:setParent(obj.cabecalhoFeitico);
+    obj.layout108:setWidth(100);
+    obj.layout108:setAlign("left");
+    obj.layout108:setName("layout108");
 
     obj.button23 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button23:setParent(obj.layout101);
+    obj.button23:setParent(obj.layout108);
     obj.button23:setAlign("top");
     obj.button23:setText("Rolar");
     obj.button23:setHeight(35);
@@ -5728,7 +6075,7 @@ end
     obj.button23:setName("button23");
 
     obj.button24 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button24:setParent(obj.layout101);
+    obj.button24:setParent(obj.layout108);
     obj.button24:setAlign("top");
     obj.button24:setText("Talentos");
     obj.button24:setHeight(35);
@@ -5736,7 +6083,7 @@ end
     obj.button24:setName("button24");
 
     obj.button25 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button25:setParent(obj.layout101);
+    obj.button25:setParent(obj.layout108);
     obj.button25:setAlign("top");
     obj.button25:setText("Importar");
     obj.button25:setHeight(35);
@@ -5744,7 +6091,7 @@ end
     obj.button25:setName("button25");
 
     obj.button26 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button26:setParent(obj.layout101);
+    obj.button26:setParent(obj.layout108);
     obj.button26:setAlign("top");
     obj.button26:setText("Apagar");
     obj.button26:setHeight(35);
@@ -5752,7 +6099,7 @@ end
     obj.button26:setName("button26");
 
     obj.button27 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button27:setParent(obj.layout101);
+    obj.button27:setParent(obj.layout108);
     obj.button27:setAlign("top");
     obj.button27:setText("Comparar");
     obj.button27:setHeight(35);
@@ -5785,37 +6132,37 @@ end
     obj.colunaDescricao:setWidth(300);
     obj.colunaDescricao:setMargins({right=5});
 
-    obj.rectangle91 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle91:setParent(obj.colunaDescricao);
-    obj.rectangle91:setAlign("top");
-    obj.rectangle91:setColor("DarkSlateBlue");
-    obj.rectangle91:setHeight(25);
-    obj.rectangle91:setName("rectangle91");
+    obj.rectangle105 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle105:setParent(obj.colunaDescricao);
+    obj.rectangle105:setAlign("top");
+    obj.rectangle105:setColor("DarkSlateBlue");
+    obj.rectangle105:setHeight(25);
+    obj.rectangle105:setName("rectangle105");
 
     obj.button28 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button28:setParent(obj.rectangle91);
+    obj.button28:setParent(obj.rectangle105);
     obj.button28:setAlign("right");
     obj.button28:setWidth(55);
     obj.button28:setText("Enviar");
     obj.button28:setHint("Envia somente a descrição completa.");
     obj.button28:setName("button28");
 
-    obj.label129 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label129:setParent(obj.rectangle91);
-    obj.label129:setAlign("client");
-    obj.label129:setText("Descrição");
-    obj.label129:setHorzTextAlign("center");
-    obj.label129:setName("label129");
+    obj.label138 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label138:setParent(obj.rectangle105);
+    obj.label138:setAlign("client");
+    obj.label138:setText("Descrição");
+    obj.label138:setHorzTextAlign("center");
+    obj.label138:setName("label138");
 
-    obj.rectangle92 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle92:setParent(obj.colunaDescricao);
-    obj.rectangle92:setAlign("client");
-    obj.rectangle92:setColor("#333333");
-    obj.rectangle92:setMargins({top=5});
-    obj.rectangle92:setName("rectangle92");
+    obj.rectangle106 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle106:setParent(obj.colunaDescricao);
+    obj.rectangle106:setAlign("client");
+    obj.rectangle106:setColor("#333333");
+    obj.rectangle106:setMargins({top=5});
+    obj.rectangle106:setName("rectangle106");
 
     obj.descricaoFeitico = GUI.fromHandle(_obj_newObject("textEditor"));
-    obj.descricaoFeitico:setParent(obj.rectangle92);
+    obj.descricaoFeitico:setParent(obj.rectangle106);
     obj.descricaoFeitico:setName("descricaoFeitico");
     obj.descricaoFeitico:setAlign("client");
     obj.descricaoFeitico:setField("Desc");
@@ -5831,37 +6178,37 @@ end
     obj.colunaEfeito:setWidth(300);
     obj.colunaEfeito:setMargins({right=5});
 
-    obj.rectangle93 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle93:setParent(obj.colunaEfeito);
-    obj.rectangle93:setAlign("top");
-    obj.rectangle93:setColor("DarkSlateBlue");
-    obj.rectangle93:setHeight(25);
-    obj.rectangle93:setName("rectangle93");
+    obj.rectangle107 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle107:setParent(obj.colunaEfeito);
+    obj.rectangle107:setAlign("top");
+    obj.rectangle107:setColor("DarkSlateBlue");
+    obj.rectangle107:setHeight(25);
+    obj.rectangle107:setName("rectangle107");
 
     obj.button29 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button29:setParent(obj.rectangle93);
+    obj.button29:setParent(obj.rectangle107);
     obj.button29:setAlign("right");
     obj.button29:setWidth(55);
     obj.button29:setText("Enviar");
     obj.button29:setHint("Envia somente o efeito.");
     obj.button29:setName("button29");
 
-    obj.label130 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label130:setParent(obj.rectangle93);
-    obj.label130:setAlign("client");
-    obj.label130:setText("Efeito");
-    obj.label130:setHorzTextAlign("center");
-    obj.label130:setName("label130");
+    obj.label139 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label139:setParent(obj.rectangle107);
+    obj.label139:setAlign("client");
+    obj.label139:setText("Efeito");
+    obj.label139:setHorzTextAlign("center");
+    obj.label139:setName("label139");
 
-    obj.rectangle94 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle94:setParent(obj.colunaEfeito);
-    obj.rectangle94:setAlign("client");
-    obj.rectangle94:setColor("#333333");
-    obj.rectangle94:setMargins({top=5});
-    obj.rectangle94:setName("rectangle94");
+    obj.rectangle108 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle108:setParent(obj.colunaEfeito);
+    obj.rectangle108:setAlign("client");
+    obj.rectangle108:setColor("#333333");
+    obj.rectangle108:setMargins({top=5});
+    obj.rectangle108:setName("rectangle108");
 
     obj.efeitoFeitico = GUI.fromHandle(_obj_newObject("textEditor"));
-    obj.efeitoFeitico:setParent(obj.rectangle94);
+    obj.efeitoFeitico:setParent(obj.rectangle108);
     obj.efeitoFeitico:setName("efeitoFeitico");
     obj.efeitoFeitico:setAlign("client");
     obj.efeitoFeitico:setField("Efeito");
@@ -5883,37 +6230,37 @@ end
     obj.painelTestesFeitico:setAlign("top");
     obj.painelTestesFeitico:setHeight(175);
 
-    obj.rectangle95 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle95:setParent(obj.painelTestesFeitico);
-    obj.rectangle95:setAlign("top");
-    obj.rectangle95:setColor("DarkSlateBlue");
-    obj.rectangle95:setHeight(25);
-    obj.rectangle95:setName("rectangle95");
+    obj.rectangle109 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle109:setParent(obj.painelTestesFeitico);
+    obj.rectangle109:setAlign("top");
+    obj.rectangle109:setColor("DarkSlateBlue");
+    obj.rectangle109:setHeight(25);
+    obj.rectangle109:setName("rectangle109");
 
     obj.button30 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button30:setParent(obj.rectangle95);
+    obj.button30:setParent(obj.rectangle109);
     obj.button30:setAlign("right");
     obj.button30:setWidth(55);
     obj.button30:setText("Enviar");
     obj.button30:setHint("Envia somente os testes.");
     obj.button30:setName("button30");
 
-    obj.label131 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label131:setParent(obj.rectangle95);
-    obj.label131:setAlign("client");
-    obj.label131:setText("Testes");
-    obj.label131:setHorzTextAlign("center");
-    obj.label131:setName("label131");
+    obj.label140 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label140:setParent(obj.rectangle109);
+    obj.label140:setAlign("client");
+    obj.label140:setText("Testes");
+    obj.label140:setHorzTextAlign("center");
+    obj.label140:setName("label140");
 
-    obj.rectangle96 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle96:setParent(obj.painelTestesFeitico);
-    obj.rectangle96:setAlign("client");
-    obj.rectangle96:setColor("#333333");
-    obj.rectangle96:setMargins({top=5});
-    obj.rectangle96:setName("rectangle96");
+    obj.rectangle110 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle110:setParent(obj.painelTestesFeitico);
+    obj.rectangle110:setAlign("client");
+    obj.rectangle110:setColor("#333333");
+    obj.rectangle110:setMargins({top=5});
+    obj.rectangle110:setName("rectangle110");
 
     obj.testesFeitico = GUI.fromHandle(_obj_newObject("textEditor"));
-    obj.testesFeitico:setParent(obj.rectangle96);
+    obj.testesFeitico:setParent(obj.rectangle110);
     obj.testesFeitico:setName("testesFeitico");
     obj.testesFeitico:setAlign("client");
     obj.testesFeitico:setField("defesa");
@@ -5928,37 +6275,37 @@ end
     obj.painelBonusFeitico:setAlign("client");
     obj.painelBonusFeitico:setMargins({top=10});
 
-    obj.rectangle97 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle97:setParent(obj.painelBonusFeitico);
-    obj.rectangle97:setAlign("top");
-    obj.rectangle97:setColor("DarkSlateBlue");
-    obj.rectangle97:setHeight(25);
-    obj.rectangle97:setName("rectangle97");
+    obj.rectangle111 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle111:setParent(obj.painelBonusFeitico);
+    obj.rectangle111:setAlign("top");
+    obj.rectangle111:setColor("DarkSlateBlue");
+    obj.rectangle111:setHeight(25);
+    obj.rectangle111:setName("rectangle111");
 
     obj.button31 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button31:setParent(obj.rectangle97);
+    obj.button31:setParent(obj.rectangle111);
     obj.button31:setAlign("right");
     obj.button31:setWidth(55);
     obj.button31:setText("Enviar");
     obj.button31:setHint("Envia somente os bônus.");
     obj.button31:setName("button31");
 
-    obj.label132 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label132:setParent(obj.rectangle97);
-    obj.label132:setAlign("client");
-    obj.label132:setText("Bônus");
-    obj.label132:setHorzTextAlign("center");
-    obj.label132:setName("label132");
+    obj.label141 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label141:setParent(obj.rectangle111);
+    obj.label141:setAlign("client");
+    obj.label141:setText("Bônus");
+    obj.label141:setHorzTextAlign("center");
+    obj.label141:setName("label141");
 
-    obj.rectangle98 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle98:setParent(obj.painelBonusFeitico);
-    obj.rectangle98:setAlign("client");
-    obj.rectangle98:setColor("#333333");
-    obj.rectangle98:setMargins({top=5});
-    obj.rectangle98:setName("rectangle98");
+    obj.rectangle112 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle112:setParent(obj.painelBonusFeitico);
+    obj.rectangle112:setAlign("client");
+    obj.rectangle112:setColor("#333333");
+    obj.rectangle112:setMargins({top=5});
+    obj.rectangle112:setName("rectangle112");
 
     obj.bonusFeitico = GUI.fromHandle(_obj_newObject("textEditor"));
-    obj.bonusFeitico:setParent(obj.rectangle98);
+    obj.bonusFeitico:setParent(obj.rectangle112);
     obj.bonusFeitico:setName("bonusFeitico");
     obj.bonusFeitico:setAlign("client");
     obj.bonusFeitico:setField("Bonus");
@@ -5976,331 +6323,331 @@ end
     obj.popUp:setHeight(420);
     obj.popUp:setBackOpacity(0.5);
 
-    obj.layout102 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout102:setParent(obj.popUp);
-    obj.layout102:setAlign("left");
-    obj.layout102:setWidth(200);
-    obj.layout102:setName("layout102");
+    obj.layout109 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout109:setParent(obj.popUp);
+    obj.layout109:setAlign("left");
+    obj.layout109:setWidth(200);
+    obj.layout109:setName("layout109");
 
-    obj.layout103 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout103:setParent(obj.layout102);
-    obj.layout103:setAlign("top");
-    obj.layout103:setHeight(30);
-    obj.layout103:setName("layout103");
+    obj.layout110 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout110:setParent(obj.layout109);
+    obj.layout110:setAlign("top");
+    obj.layout110:setHeight(30);
+    obj.layout110:setName("layout110");
 
-    obj.label133 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label133:setParent(obj.layout103);
-    obj.label133:setAlign("left");
-    obj.label133:setWidth(100);
-    obj.label133:setText("");
-    obj.label133:setHorzTextAlign("center");
-    obj.label133:setName("label133");
+    obj.label142 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label142:setParent(obj.layout110);
+    obj.label142:setAlign("left");
+    obj.label142:setWidth(100);
+    obj.label142:setText("");
+    obj.label142:setHorzTextAlign("center");
+    obj.label142:setName("label142");
 
-    obj.label134 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label134:setParent(obj.layout103);
-    obj.label134:setAlign("left");
-    obj.label134:setWidth(100);
-    obj.label134:setText("Original");
-    obj.label134:setHorzTextAlign("center");
-    obj.label134:setName("label134");
+    obj.label143 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label143:setParent(obj.layout110);
+    obj.label143:setAlign("left");
+    obj.label143:setWidth(100);
+    obj.label143:setText("Original");
+    obj.label143:setHorzTextAlign("center");
+    obj.label143:setName("label143");
 
-    obj.layout104 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout104:setParent(obj.layout102);
-    obj.layout104:setAlign("top");
-    obj.layout104:setHeight(400);
-    obj.layout104:setName("layout104");
+    obj.layout111 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout111:setParent(obj.layout109);
+    obj.layout111:setAlign("top");
+    obj.layout111:setHeight(400);
+    obj.layout111:setName("layout111");
 
-    obj.rectangle99 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle99:setParent(obj.layout104);
-    obj.rectangle99:setAlign("left");
-    obj.rectangle99:setWidth(100);
-    obj.rectangle99:setColor("black");
-    obj.rectangle99:setName("rectangle99");
-
-    obj.edit191 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit191:setParent(obj.rectangle99);
-    obj.edit191:setTransparent(true);
-    obj.edit191:setMargins({top=5,bottom=5});
-    obj.edit191:setAlign("top");
-    obj.edit191:setText("GRAD");
-    obj.edit191:setHorzTextAlign("center");
-    obj.edit191:setName("edit191");
+    obj.rectangle113 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle113:setParent(obj.layout111);
+    obj.rectangle113:setAlign("left");
+    obj.rectangle113:setWidth(100);
+    obj.rectangle113:setColor("black");
+    obj.rectangle113:setName("rectangle113");
 
     obj.edit192 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit192:setParent(obj.rectangle99);
+    obj.edit192:setParent(obj.rectangle113);
     obj.edit192:setTransparent(true);
-    obj.edit192:setMargins({bottom=5});
+    obj.edit192:setMargins({top=5,bottom=5});
     obj.edit192:setAlign("top");
-    obj.edit192:setText("CD");
+    obj.edit192:setText("GRAD");
     obj.edit192:setHorzTextAlign("center");
     obj.edit192:setName("edit192");
 
     obj.edit193 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit193:setParent(obj.rectangle99);
+    obj.edit193:setParent(obj.rectangle113);
     obj.edit193:setTransparent(true);
     obj.edit193:setMargins({bottom=5});
     obj.edit193:setAlign("top");
-    obj.edit193:setText("PODER");
+    obj.edit193:setText("CD");
     obj.edit193:setHorzTextAlign("center");
     obj.edit193:setName("edit193");
 
     obj.edit194 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit194:setParent(obj.rectangle99);
+    obj.edit194:setParent(obj.rectangle113);
     obj.edit194:setTransparent(true);
     obj.edit194:setMargins({bottom=5});
     obj.edit194:setAlign("top");
-    obj.edit194:setText("DANO");
+    obj.edit194:setText("PODER");
     obj.edit194:setHorzTextAlign("center");
     obj.edit194:setName("edit194");
 
     obj.edit195 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit195:setParent(obj.rectangle99);
+    obj.edit195:setParent(obj.rectangle113);
     obj.edit195:setTransparent(true);
     obj.edit195:setMargins({bottom=5});
     obj.edit195:setAlign("top");
-    obj.edit195:setText("RANGE");
+    obj.edit195:setText("DANO");
     obj.edit195:setHorzTextAlign("center");
     obj.edit195:setName("edit195");
 
     obj.edit196 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit196:setParent(obj.rectangle99);
+    obj.edit196:setParent(obj.rectangle113);
     obj.edit196:setTransparent(true);
     obj.edit196:setMargins({bottom=5});
     obj.edit196:setAlign("top");
-    obj.edit196:setText("AREA");
+    obj.edit196:setText("RANGE");
     obj.edit196:setHorzTextAlign("center");
     obj.edit196:setName("edit196");
 
     obj.edit197 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit197:setParent(obj.rectangle99);
+    obj.edit197:setParent(obj.rectangle113);
     obj.edit197:setTransparent(true);
     obj.edit197:setMargins({bottom=5});
     obj.edit197:setAlign("top");
-    obj.edit197:setText("DURAÇÃO");
+    obj.edit197:setText("AREA");
     obj.edit197:setHorzTextAlign("center");
     obj.edit197:setName("edit197");
 
-    obj.rectangle100 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle100:setParent(obj.layout104);
-    obj.rectangle100:setAlign("left");
-    obj.rectangle100:setWidth(100);
-    obj.rectangle100:setColor("black");
-    obj.rectangle100:setName("rectangle100");
-
     obj.edit198 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit198:setParent(obj.rectangle100);
-    obj.edit198:setMargins({top=5,bottom=5});
+    obj.edit198:setParent(obj.rectangle113);
+    obj.edit198:setTransparent(true);
+    obj.edit198:setMargins({bottom=5});
     obj.edit198:setAlign("top");
-    obj.edit198:setField("Grad2");
+    obj.edit198:setText("DURAÇÃO");
     obj.edit198:setHorzTextAlign("center");
     obj.edit198:setName("edit198");
 
+    obj.rectangle114 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle114:setParent(obj.layout111);
+    obj.rectangle114:setAlign("left");
+    obj.rectangle114:setWidth(100);
+    obj.rectangle114:setColor("black");
+    obj.rectangle114:setName("rectangle114");
+
     obj.edit199 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit199:setParent(obj.rectangle100);
-    obj.edit199:setMargins({bottom=5});
+    obj.edit199:setParent(obj.rectangle114);
+    obj.edit199:setMargins({top=5,bottom=5});
     obj.edit199:setAlign("top");
-    obj.edit199:setField("CD2");
+    obj.edit199:setField("Grad2");
     obj.edit199:setHorzTextAlign("center");
     obj.edit199:setName("edit199");
 
     obj.edit200 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit200:setParent(obj.rectangle100);
+    obj.edit200:setParent(obj.rectangle114);
     obj.edit200:setMargins({bottom=5});
     obj.edit200:setAlign("top");
-    obj.edit200:setField("Poder2");
+    obj.edit200:setField("CD2");
     obj.edit200:setHorzTextAlign("center");
     obj.edit200:setName("edit200");
 
     obj.edit201 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit201:setParent(obj.rectangle100);
+    obj.edit201:setParent(obj.rectangle114);
     obj.edit201:setMargins({bottom=5});
     obj.edit201:setAlign("top");
-    obj.edit201:setField("Dano2");
+    obj.edit201:setField("Poder2");
     obj.edit201:setHorzTextAlign("center");
     obj.edit201:setName("edit201");
 
     obj.edit202 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit202:setParent(obj.rectangle100);
+    obj.edit202:setParent(obj.rectangle114);
     obj.edit202:setMargins({bottom=5});
     obj.edit202:setAlign("top");
-    obj.edit202:setField("Range2");
+    obj.edit202:setField("Dano2");
     obj.edit202:setHorzTextAlign("center");
     obj.edit202:setName("edit202");
 
     obj.edit203 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit203:setParent(obj.rectangle100);
+    obj.edit203:setParent(obj.rectangle114);
     obj.edit203:setMargins({bottom=5});
     obj.edit203:setAlign("top");
-    obj.edit203:setField("Area2");
+    obj.edit203:setField("Range2");
     obj.edit203:setHorzTextAlign("center");
     obj.edit203:setName("edit203");
 
     obj.edit204 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit204:setParent(obj.rectangle100);
+    obj.edit204:setParent(obj.rectangle114);
     obj.edit204:setMargins({bottom=5});
     obj.edit204:setAlign("top");
-    obj.edit204:setField("Duracao2");
+    obj.edit204:setField("Area2");
     obj.edit204:setHorzTextAlign("center");
     obj.edit204:setName("edit204");
 
-    obj.layout105 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout105:setParent(obj.popUp);
-    obj.layout105:setAlign("left");
-    obj.layout105:setWidth(100);
-    obj.layout105:setName("layout105");
-
-    obj.label135 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label135:setParent(obj.layout105);
-    obj.label135:setAlign("top");
-    obj.label135:setHeight(30);
-    obj.label135:setText("Atual");
-    obj.label135:setHorzTextAlign("center");
-    obj.label135:setName("label135");
-
-    obj.layout106 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout106:setParent(obj.layout105);
-    obj.layout106:setAlign("top");
-    obj.layout106:setHeight(360);
-    obj.layout106:setName("layout106");
-
-    obj.rectangle101 = GUI.fromHandle(_obj_newObject("rectangle"));
-    obj.rectangle101:setParent(obj.layout106);
-    obj.rectangle101:setAlign("left");
-    obj.rectangle101:setWidth(100);
-    obj.rectangle101:setColor("black");
-    obj.rectangle101:setName("rectangle101");
-
     obj.edit205 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit205:setParent(obj.rectangle101);
-    obj.edit205:setMargins({top=5,bottom=5});
+    obj.edit205:setParent(obj.rectangle114);
+    obj.edit205:setMargins({bottom=5});
     obj.edit205:setAlign("top");
-    obj.edit205:setField("Grad");
+    obj.edit205:setField("Duracao2");
     obj.edit205:setHorzTextAlign("center");
     obj.edit205:setName("edit205");
 
+    obj.layout112 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout112:setParent(obj.popUp);
+    obj.layout112:setAlign("left");
+    obj.layout112:setWidth(100);
+    obj.layout112:setName("layout112");
+
+    obj.label144 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label144:setParent(obj.layout112);
+    obj.label144:setAlign("top");
+    obj.label144:setHeight(30);
+    obj.label144:setText("Atual");
+    obj.label144:setHorzTextAlign("center");
+    obj.label144:setName("label144");
+
+    obj.layout113 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout113:setParent(obj.layout112);
+    obj.layout113:setAlign("top");
+    obj.layout113:setHeight(360);
+    obj.layout113:setName("layout113");
+
+    obj.rectangle115 = GUI.fromHandle(_obj_newObject("rectangle"));
+    obj.rectangle115:setParent(obj.layout113);
+    obj.rectangle115:setAlign("left");
+    obj.rectangle115:setWidth(100);
+    obj.rectangle115:setColor("black");
+    obj.rectangle115:setName("rectangle115");
+
     obj.edit206 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit206:setParent(obj.rectangle101);
-    obj.edit206:setMargins({bottom=5});
+    obj.edit206:setParent(obj.rectangle115);
+    obj.edit206:setMargins({top=5,bottom=5});
     obj.edit206:setAlign("top");
-    obj.edit206:setField("CD");
+    obj.edit206:setField("Grad");
     obj.edit206:setHorzTextAlign("center");
     obj.edit206:setName("edit206");
 
     obj.edit207 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit207:setParent(obj.rectangle101);
+    obj.edit207:setParent(obj.rectangle115);
     obj.edit207:setMargins({bottom=5});
     obj.edit207:setAlign("top");
-    obj.edit207:setField("Poder");
+    obj.edit207:setField("CD");
     obj.edit207:setHorzTextAlign("center");
     obj.edit207:setName("edit207");
 
     obj.edit208 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit208:setParent(obj.rectangle101);
+    obj.edit208:setParent(obj.rectangle115);
     obj.edit208:setMargins({bottom=5});
     obj.edit208:setAlign("top");
-    obj.edit208:setField("Dano");
+    obj.edit208:setField("Poder");
     obj.edit208:setHorzTextAlign("center");
     obj.edit208:setName("edit208");
 
     obj.edit209 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit209:setParent(obj.rectangle101);
+    obj.edit209:setParent(obj.rectangle115);
     obj.edit209:setMargins({bottom=5});
     obj.edit209:setAlign("top");
-    obj.edit209:setField("Range");
+    obj.edit209:setField("Dano");
     obj.edit209:setHorzTextAlign("center");
     obj.edit209:setName("edit209");
 
     obj.edit210 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit210:setParent(obj.rectangle101);
+    obj.edit210:setParent(obj.rectangle115);
     obj.edit210:setMargins({bottom=5});
     obj.edit210:setAlign("top");
-    obj.edit210:setField("Area");
+    obj.edit210:setField("Range");
     obj.edit210:setHorzTextAlign("center");
     obj.edit210:setName("edit210");
 
     obj.edit211 = GUI.fromHandle(_obj_newObject("edit"));
-    obj.edit211:setParent(obj.rectangle101);
+    obj.edit211:setParent(obj.rectangle115);
     obj.edit211:setMargins({bottom=5});
     obj.edit211:setAlign("top");
-    obj.edit211:setField("Duracao");
+    obj.edit211:setField("Area");
     obj.edit211:setHorzTextAlign("center");
     obj.edit211:setName("edit211");
 
-    obj.layout107 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout107:setParent(obj.popUp);
-    obj.layout107:setAlign("left");
-    obj.layout107:setWidth(280);
-    obj.layout107:setMargins({left=10});
-    obj.layout107:setName("layout107");
+    obj.edit212 = GUI.fromHandle(_obj_newObject("edit"));
+    obj.edit212:setParent(obj.rectangle115);
+    obj.edit212:setMargins({bottom=5});
+    obj.edit212:setAlign("top");
+    obj.edit212:setField("Duracao");
+    obj.edit212:setHorzTextAlign("center");
+    obj.edit212:setName("edit212");
 
-    obj.label136 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label136:setParent(obj.layout107);
-    obj.label136:setAlign("top");
-    obj.label136:setHeight(30);
-    obj.label136:setText("Descrição");
-    obj.label136:setHorzTextAlign("center");
-    obj.label136:setName("label136");
+    obj.layout114 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout114:setParent(obj.popUp);
+    obj.layout114:setAlign("left");
+    obj.layout114:setWidth(280);
+    obj.layout114:setMargins({left=10});
+    obj.layout114:setName("layout114");
 
-    obj.label137 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label137:setParent(obj.layout107);
-    obj.label137:setAlign("top");
-    obj.label137:setHeight(70);
-    obj.label137:setMargins({top=10});
-    obj.label137:setAutoSize(true);
-    obj.label137:setField("Desc");
-    obj.label137:setHorzTextAlign("center");
-    obj.label137:setName("label137");
+    obj.label145 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label145:setParent(obj.layout114);
+    obj.label145:setAlign("top");
+    obj.label145:setHeight(30);
+    obj.label145:setText("Descrição");
+    obj.label145:setHorzTextAlign("center");
+    obj.label145:setName("label145");
 
-    obj.label138 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label138:setParent(obj.layout107);
-    obj.label138:setAlign("top");
-    obj.label138:setHeight(50);
-    obj.label138:setText("Efeito");
-    obj.label138:setHorzTextAlign("center");
-    obj.label138:setName("label138");
+    obj.label146 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label146:setParent(obj.layout114);
+    obj.label146:setAlign("top");
+    obj.label146:setHeight(70);
+    obj.label146:setMargins({top=10});
+    obj.label146:setAutoSize(true);
+    obj.label146:setField("Desc");
+    obj.label146:setHorzTextAlign("center");
+    obj.label146:setName("label146");
 
-    obj.label139 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label139:setParent(obj.layout107);
-    obj.label139:setAlign("top");
-    obj.label139:setHeight(70);
-    obj.label139:setMargins({top=10});
-    obj.label139:setAutoSize(true);
-    obj.label139:setField("Efeito");
-    obj.label139:setHorzTextAlign("center");
-    obj.label139:setName("label139");
+    obj.label147 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label147:setParent(obj.layout114);
+    obj.label147:setAlign("top");
+    obj.label147:setHeight(50);
+    obj.label147:setText("Efeito");
+    obj.label147:setHorzTextAlign("center");
+    obj.label147:setName("label147");
 
-    obj.label140 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label140:setParent(obj.layout107);
-    obj.label140:setAlign("top");
-    obj.label140:setHeight(30);
-    obj.label140:setText("Bonus");
-    obj.label140:setHorzTextAlign("center");
-    obj.label140:setName("label140");
+    obj.label148 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label148:setParent(obj.layout114);
+    obj.label148:setAlign("top");
+    obj.label148:setHeight(70);
+    obj.label148:setMargins({top=10});
+    obj.label148:setAutoSize(true);
+    obj.label148:setField("Efeito");
+    obj.label148:setHorzTextAlign("center");
+    obj.label148:setName("label148");
 
-    obj.label141 = GUI.fromHandle(_obj_newObject("label"));
-    obj.label141:setParent(obj.layout107);
-    obj.label141:setAlign("top");
-    obj.label141:setHeight(70);
-    obj.label141:setMargins({top=10});
-    obj.label141:setAutoSize(true);
-    obj.label141:setField("Bonus");
-    obj.label141:setHorzTextAlign("center");
-    obj.label141:setName("label141");
+    obj.label149 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label149:setParent(obj.layout114);
+    obj.label149:setAlign("top");
+    obj.label149:setHeight(30);
+    obj.label149:setText("Bonus");
+    obj.label149:setHorzTextAlign("center");
+    obj.label149:setName("label149");
 
-    obj.layout108 = GUI.fromHandle(_obj_newObject("layout"));
-    obj.layout108:setParent(obj.popUp);
-    obj.layout108:setAlign("bottom");
-    obj.layout108:setMargins({top=10});
-    obj.layout108:setName("layout108");
+    obj.label150 = GUI.fromHandle(_obj_newObject("label"));
+    obj.label150:setParent(obj.layout114);
+    obj.label150:setAlign("top");
+    obj.label150:setHeight(70);
+    obj.label150:setMargins({top=10});
+    obj.label150:setAutoSize(true);
+    obj.label150:setField("Bonus");
+    obj.label150:setHorzTextAlign("center");
+    obj.label150:setName("label150");
+
+    obj.layout115 = GUI.fromHandle(_obj_newObject("layout"));
+    obj.layout115:setParent(obj.popUp);
+    obj.layout115:setAlign("bottom");
+    obj.layout115:setMargins({top=10});
+    obj.layout115:setName("layout115");
 
     obj.button32 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button32:setParent(obj.layout108);
+    obj.button32:setParent(obj.layout115);
     obj.button32:setAlign("top");
     obj.button32:setText("Fechar");
     obj.button32:setName("button32");
 
     obj.button33 = GUI.fromHandle(_obj_newObject("button"));
-    obj.button33:setParent(obj.layout108);
+    obj.button33:setParent(obj.layout115);
     obj.button33:setAlign("top");
     obj.button33:setText("Enviar Resumo");
     obj.button33:setHint("Envia atributos, testes e bônus. Os textos completos podem ser enviados pelos seus próprios painéis.");
@@ -6662,12 +7009,12 @@ end
 
     obj._e_event47 = obj.button2:addEventListener("onClick",
         function (event)
-            testeResistenciaDanoDialog()
+            testeResistenciaDanoDialog(sheet)
         end);
 
     obj._e_event48 = obj.button3:addEventListener("onClick",
         function (event)
-            testeResistenciaEfeitoDialog()
+            testeResistenciaEfeitoDialog(sheet)
         end);
 
     obj._e_event49 = obj.dataLink2:addEventListener("onChange",
@@ -6777,22 +7124,62 @@ end
         function ()
         end);
 
-    obj._e_event72 = obj.button6:addEventListener("onClick",
+    obj._e_event72 = obj.rectangle77:addEventListener("onClick",
+        function (event)
+            require("templates_script.lua").rollLabelComEdit(self, sheet, "FeiticoIniciativa", "INI_Total")
+        end);
+
+    obj._e_event73 = obj.rectangle79:addEventListener("onClick",
+        function (event)
+            require("templates_script.lua").rollLabelComEdit(self, sheet, "FeiticoAparar", "APA_Total")
+        end);
+
+    obj._e_event74 = obj.rectangle81:addEventListener("onClick",
+        function (event)
+            require("templates_script.lua").rollLabelComEdit(self, sheet, "FeiticoFortitude", "FORT_Total")
+        end);
+
+    obj._e_event75 = obj.rectangle83:addEventListener("onClick",
+        function (event)
+            require("templates_script.lua").rollLabelComEdit(self, sheet, "FeiticoReflexo", "REF_Total")
+        end);
+
+    obj._e_event76 = obj.rectangle85:addEventListener("onClick",
+        function (event)
+            require("templates_script.lua").rollLabelComEdit(self, sheet, "FeiticoResistencia", "RES_Total")
+        end);
+
+    obj._e_event77 = obj.rectangle87:addEventListener("onClick",
+        function (event)
+            require("templates_script.lua").rollLabelComEdit(self, sheet, "FeiticoVontade", "VON_Total")
+        end);
+
+    obj._e_event78 = obj.botaoTesteDano:addEventListener("onClick",
+        function (event)
+            testeResistenciaDanoDialog(sheet)
+        end);
+
+    obj._e_event79 = obj.botaoTesteEfeito:addEventListener("onClick",
+        function (event)
+            testeResistenciaEfeitoDialog(sheet)
+        end);
+
+    obj._e_event80 = obj.button6:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").adicionarFeitico(self)
         end);
 
-    obj._e_event73 = obj.button7:addEventListener("onClick",
+    obj._e_event81 = obj.button7:addEventListener("onClick",
         function (event)
             self.rclMagias:sort();
         end);
 
-    obj._e_event74 = obj.button8:addEventListener("onClick",
+    obj._e_event82 = obj.button8:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").atualizarFeiticos(self, sheet)
         end);
 
-    obj._e_event75 = obj.rclMagias:addEventListener("onSelect",
+    obj._e_event83 = obj.rclMagias:addEventListener("onSelect",
         function ()
             local node = self.rclMagias.selectedNode;
             
@@ -6820,7 +7207,7 @@ end
                           end
         end);
 
-    obj._e_event76 = obj.rclMagias:addEventListener("onCompare",
+    obj._e_event84 = obj.rclMagias:addEventListener("onCompare",
         function (nodeA, nodeB)
             if (tonumber(nodeA.Order) or 0) < (tonumber(nodeB.Order) or 0) then
                                              return -1;
@@ -6831,7 +7218,7 @@ end
                                        end;
         end);
 
-    obj._e_event77 = obj.rclMagias:addEventListener("onEndEnumeration",
+    obj._e_event85 = obj.rclMagias:addEventListener("onEndEnumeration",
         function ()
             if self.rclMagias.selectedNode == nil and sheet ~= nil then
                           local nodes = ndb.getChildNodes(sheet.magias);
@@ -6842,7 +7229,7 @@ end
                           end;
         end);
 
-    obj._e_event78 = obj.escola:addEventListener("onChange",
+    obj._e_event86 = obj.escola:addEventListener("onChange",
         function ()
             local dataScope = self.boxDetalhesDoItem.node
             
@@ -6865,7 +7252,7 @@ end
                               end
         end);
 
-    obj._e_event79 = obj.tipo:addEventListener("onChange",
+    obj._e_event87 = obj.tipo:addEventListener("onChange",
         function ()
             local dataScope = self.boxDetalhesDoItem.node
             
@@ -6882,282 +7269,290 @@ end
                               end
         end);
 
-    obj._e_event80 = obj.edit169:addEventListener("onChange",
+    obj._e_event88 = obj.edit170:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "Grad", newValue)
         end);
 
-    obj._e_event81 = obj.dataLink4:addEventListener("onChange",
+    obj._e_event89 = obj.dataLink4:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "Grad", newValue)
         end);
 
-    obj._e_event82 = obj.Grad:addEventListener("onMouseEnter",
+    obj._e_event90 = obj.Grad:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "Grad")
         end);
 
-    obj._e_event83 = obj.button9:addEventListener("onClick",
+    obj._e_event91 = obj.button9:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Grad", -1)
         end);
 
-    obj._e_event84 = obj.button10:addEventListener("onClick",
+    obj._e_event92 = obj.button10:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Grad", 1)
         end);
 
-    obj._e_event85 = obj.edit172:addEventListener("onChange",
+    obj._e_event93 = obj.edit173:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "CD", newValue)
         end);
 
-    obj._e_event86 = obj.dataLink5:addEventListener("onChange",
+    obj._e_event94 = obj.dataLink5:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "CD", newValue)
         end);
 
-    obj._e_event87 = obj.CD:addEventListener("onMouseEnter",
+    obj._e_event95 = obj.CD:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "CD")
         end);
 
-    obj._e_event88 = obj.button11:addEventListener("onClick",
+    obj._e_event96 = obj.button11:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "CD", -1)
         end);
 
-    obj._e_event89 = obj.button12:addEventListener("onClick",
+    obj._e_event97 = obj.button12:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "CD", 1)
         end);
 
-    obj._e_event90 = obj.edit176:addEventListener("onChange",
+    obj._e_event98 = obj.edit177:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "Poder", newValue)
         end);
 
-    obj._e_event91 = obj.dataLink6:addEventListener("onChange",
+    obj._e_event99 = obj.dataLink6:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "Poder", newValue)
         end);
 
-    obj._e_event92 = obj.Poder:addEventListener("onMouseEnter",
+    obj._e_event100 = obj.Poder:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "Poder")
         end);
 
-    obj._e_event93 = obj.button13:addEventListener("onClick",
+    obj._e_event101 = obj.button13:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Poder", -1)
         end);
 
-    obj._e_event94 = obj.button14:addEventListener("onClick",
+    obj._e_event102 = obj.button14:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Poder", 1)
         end);
 
-    obj._e_event95 = obj.edit179:addEventListener("onChange",
+    obj._e_event103 = obj.edit180:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "Dano", newValue)
         end);
 
-    obj._e_event96 = obj.dataLink7:addEventListener("onChange",
+    obj._e_event104 = obj.dataLink7:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "Dano", newValue)
         end);
 
-    obj._e_event97 = obj.Dano:addEventListener("onMouseEnter",
+    obj._e_event105 = obj.Dano:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "Dano")
         end);
 
-    obj._e_event98 = obj.button15:addEventListener("onClick",
+    obj._e_event106 = obj.button15:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Dano", -1)
         end);
 
-    obj._e_event99 = obj.button16:addEventListener("onClick",
+    obj._e_event107 = obj.button16:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Dano", 1)
         end);
 
-    obj._e_event100 = obj.edit183:addEventListener("onChange",
+    obj._e_event108 = obj.edit184:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "Range", newValue)
         end);
 
-    obj._e_event101 = obj.dataLink8:addEventListener("onChange",
+    obj._e_event109 = obj.dataLink8:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "Range", newValue)
         end);
 
-    obj._e_event102 = obj.Range:addEventListener("onMouseEnter",
+    obj._e_event110 = obj.Range:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "Range")
         end);
 
-    obj._e_event103 = obj.button17:addEventListener("onClick",
+    obj._e_event111 = obj.button17:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Range", -1)
         end);
 
-    obj._e_event104 = obj.button18:addEventListener("onClick",
+    obj._e_event112 = obj.button18:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Range", 1)
         end);
 
-    obj._e_event105 = obj.edit186:addEventListener("onChange",
+    obj._e_event113 = obj.edit187:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "Area", newValue)
         end);
 
-    obj._e_event106 = obj.dataLink9:addEventListener("onChange",
+    obj._e_event114 = obj.dataLink9:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "Area", newValue)
         end);
 
-    obj._e_event107 = obj.Area:addEventListener("onMouseEnter",
+    obj._e_event115 = obj.Area:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "Area")
         end);
 
-    obj._e_event108 = obj.button19:addEventListener("onClick",
+    obj._e_event116 = obj.button19:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Area", -1)
         end);
 
-    obj._e_event109 = obj.button20:addEventListener("onClick",
+    obj._e_event117 = obj.button20:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Area", 1)
         end);
 
-    obj._e_event110 = obj.edit189:addEventListener("onChange",
+    obj._e_event118 = obj.edit190:addEventListener("onChange",
         function ()
             require("templates_script.lua").updateGradBadge(self, sheet, "Duracao", newValue)
         end);
 
-    obj._e_event111 = obj.dataLink10:addEventListener("onChange",
+    obj._e_event119 = obj.dataLink10:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("templates_script.lua").updateGradBadge(self, sheet, "Duracao", newValue)
         end);
 
-    obj._e_event112 = obj.Duracao:addEventListener("onMouseEnter",
+    obj._e_event120 = obj.Duracao:addEventListener("onMouseEnter",
         function ()
             require("templates_script.lua").updateFieldHint(self, sheet, "Duracao")
         end);
 
-    obj._e_event113 = obj.button21:addEventListener("onClick",
+    obj._e_event121 = obj.button21:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Duracao", -1)
         end);
 
-    obj._e_event114 = obj.button22:addEventListener("onClick",
+    obj._e_event122 = obj.button22:addEventListener("onClick",
         function (event)
             require("templates_script.lua").changeSpellLevel(self, sheet, "Duracao", 1)
         end);
 
-    obj._e_event115 = obj.button23:addEventListener("onClick",
+    obj._e_event123 = obj.button23:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").abrirPopupFeitico(self, sheet)
         end);
 
-    obj._e_event116 = obj.button24:addEventListener("onClick",
+    obj._e_event124 = obj.button24:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").abrirTalentos(self, sheet)
         end);
 
-    obj._e_event117 = obj.button25:addEventListener("onClick",
+    obj._e_event125 = obj.button25:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").ListaDeFeitico(self, sheet)
         end);
 
-    obj._e_event118 = obj.button26:addEventListener("onClick",
+    obj._e_event126 = obj.button26:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").Aceitar(self)
         end);
 
-    obj._e_event119 = obj.button27:addEventListener("onClick",
+    obj._e_event127 = obj.button27:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").abrirPopUp(self, sheet)
         end);
 
-    obj._e_event120 = obj.dataLink11:addEventListener("onChange",
+    obj._e_event128 = obj.dataLink11:addEventListener("onChange",
         function (field, oldValue, newValue)
             require("feitico_script.lua").atualizarResumoTalentos(self, sheet)
         end);
 
-    obj._e_event121 = obj.button28:addEventListener("onClick",
+    obj._e_event129 = obj.button28:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").enviarCampoNaMesa(self, sheet, "Desc")
         end);
 
-    obj._e_event122 = obj.button29:addEventListener("onClick",
+    obj._e_event130 = obj.button29:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").enviarCampoNaMesa(self, sheet, "Efeito")
         end);
 
-    obj._e_event123 = obj.button30:addEventListener("onClick",
+    obj._e_event131 = obj.button30:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").enviarCampoNaMesa(self, sheet, "defesa")
         end);
 
-    obj._e_event124 = obj.button31:addEventListener("onClick",
+    obj._e_event132 = obj.button31:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").enviarCampoNaMesa(self, sheet, "Bonus")
         end);
 
-    obj._e_event125 = obj.button32:addEventListener("onClick",
+    obj._e_event133 = obj.button32:addEventListener("onClick",
         function (event)
             self.popUp.visible = false
         end);
 
-    obj._e_event126 = obj.button33:addEventListener("onClick",
+    obj._e_event134 = obj.button33:addEventListener("onClick",
         function (event)
             require("feitico_script.lua").enviarFeiticoNaMesa(self, sheet)
         end);
 
-    obj._e_event127 = obj.abaAnotacao1:addEventListener("onMenu",
+    obj._e_event135 = obj.abaAnotacao1:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao1")
         end);
 
-    obj._e_event128 = obj.abaAnotacao2:addEventListener("onMenu",
+    obj._e_event136 = obj.abaAnotacao2:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao2")
         end);
 
-    obj._e_event129 = obj.abaAnotacao3:addEventListener("onMenu",
+    obj._e_event137 = obj.abaAnotacao3:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao3")
         end);
 
-    obj._e_event130 = obj.abaAnotacao4:addEventListener("onMenu",
+    obj._e_event138 = obj.abaAnotacao4:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao4")
         end);
 
-    obj._e_event131 = obj.abaAnotacao5:addEventListener("onMenu",
+    obj._e_event139 = obj.abaAnotacao5:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao5")
         end);
 
-    obj._e_event132 = obj.abaAnotacao6:addEventListener("onMenu",
+    obj._e_event140 = obj.abaAnotacao6:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao6")
         end);
 
-    obj._e_event133 = obj.abaAnotacao7:addEventListener("onMenu",
+    obj._e_event141 = obj.abaAnotacao7:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao7")
         end);
 
-    obj._e_event134 = obj.abaAnotacao8:addEventListener("onMenu",
+    obj._e_event142 = obj.abaAnotacao8:addEventListener("onMenu",
         function (x, y, event)
             require("anotacoes_script.lua").renomearAba(self, sheet, "tituloAnotacao8")
         end);
 
     function obj:_releaseEvents()
+        __o_rrpgObjs.removeEventListenerById(self._e_event142);
+        __o_rrpgObjs.removeEventListenerById(self._e_event141);
+        __o_rrpgObjs.removeEventListenerById(self._e_event140);
+        __o_rrpgObjs.removeEventListenerById(self._e_event139);
+        __o_rrpgObjs.removeEventListenerById(self._e_event138);
+        __o_rrpgObjs.removeEventListenerById(self._e_event137);
+        __o_rrpgObjs.removeEventListenerById(self._e_event136);
+        __o_rrpgObjs.removeEventListenerById(self._e_event135);
         __o_rrpgObjs.removeEventListenerById(self._e_event134);
         __o_rrpgObjs.removeEventListenerById(self._e_event133);
         __o_rrpgObjs.removeEventListenerById(self._e_event132);
@@ -7304,372 +7699,203 @@ end
           self:setNodeDatabase(nil);
         end;
 
-        if self.edit90 ~= nil then self.edit90:destroy(); self.edit90 = nil; end;
         if self.edit77 ~= nil then self.edit77:destroy(); self.edit77 = nil; end;
         if self.edit47 ~= nil then self.edit47:destroy(); self.edit47 = nil; end;
-        if self.CD ~= nil then self.CD:destroy(); self.CD = nil; end;
         if self.edit200 ~= nil then self.edit200:destroy(); self.edit200 = nil; end;
-        if self.kekzin ~= nil then self.kekzin:destroy(); self.kekzin = nil; end;
         if self.edit119 ~= nil then self.edit119:destroy(); self.edit119 = nil; end;
-        if self.edit154 ~= nil then self.edit154:destroy(); self.edit154 = nil; end;
         if self.label112 ~= nil then self.label112:destroy(); self.label112 = nil; end;
-        if self.label91 ~= nil then self.label91:destroy(); self.label91 = nil; end;
         if self.ROU_QUAD ~= nil then self.ROU_QUAD:destroy(); self.ROU_QUAD = nil; end;
         if self.edit95 ~= nil then self.edit95:destroy(); self.edit95 = nil; end;
-        if self.edit70 ~= nil then self.edit70:destroy(); self.edit70 = nil; end;
-        if self.edit42 ~= nil then self.edit42:destroy(); self.edit42 = nil; end;
-        if self.edit166 ~= nil then self.edit166:destroy(); self.edit166 = nil; end;
-        if self.rectangle85 ~= nil then self.rectangle85:destroy(); self.rectangle85 = nil; end;
         if self.rectangle71 ~= nil then self.rectangle71:destroy(); self.rectangle71 = nil; end;
-        if self.rectangle95 ~= nil then self.rectangle95:destroy(); self.rectangle95 = nil; end;
         if self.edit163 ~= nil then self.edit163:destroy(); self.edit163 = nil; end;
         if self.edit153 ~= nil then self.edit153:destroy(); self.edit153 = nil; end;
-        if self.label115 ~= nil then self.label115:destroy(); self.label115 = nil; end;
+        if self.rectangle82 ~= nil then self.rectangle82:destroy(); self.rectangle82 = nil; end;
         if self.layout70 ~= nil then self.layout70:destroy(); self.layout70 = nil; end;
         if self.SABEDORIA ~= nil then self.SABEDORIA:destroy(); self.SABEDORIA = nil; end;
-        if self.checkBox4 ~= nil then self.checkBox4:destroy(); self.checkBox4 = nil; end;
-        if self.rectangle82 ~= nil then self.rectangle82:destroy(); self.rectangle82 = nil; end;
-        if self.edit49 ~= nil then self.edit49:destroy(); self.edit49 = nil; end;
         if self.rectangle90 ~= nil then self.rectangle90:destroy(); self.rectangle90 = nil; end;
+        if self.edit49 ~= nil then self.edit49:destroy(); self.edit49 = nil; end;
         if self.Intuicao ~= nil then self.Intuicao:destroy(); self.Intuicao = nil; end;
         if self.rectangle37 ~= nil then self.rectangle37:destroy(); self.rectangle37 = nil; end;
-        if self.rectangle74 ~= nil then self.rectangle74:destroy(); self.rectangle74 = nil; end;
         if self.Enganacao ~= nil then self.Enganacao:destroy(); self.Enganacao = nil; end;
         if self.label67 ~= nil then self.label67:destroy(); self.label67 = nil; end;
-        if self.edit27 ~= nil then self.edit27:destroy(); self.edit27 = nil; end;
-        if self.layout75 ~= nil then self.layout75:destroy(); self.layout75 = nil; end;
-        if self.Atualidades ~= nil then self.Atualidades:destroy(); self.Atualidades = nil; end;
-        if self.checkBox1 ~= nil then self.checkBox1:destroy(); self.checkBox1 = nil; end;
         if self.label118 ~= nil then self.label118:destroy(); self.label118 = nil; end;
-        if self.rectangle32 ~= nil then self.rectangle32:destroy(); self.rectangle32 = nil; end;
+        if self.checkBox1 ~= nil then self.checkBox1:destroy(); self.checkBox1 = nil; end;
         if self.APAN_QUAD ~= nil then self.APAN_QUAD:destroy(); self.APAN_QUAD = nil; end;
-        if self.label62 ~= nil then self.label62:destroy(); self.label62 = nil; end;
-        if self.edit9 ~= nil then self.edit9:destroy(); self.edit9 = nil; end;
-        if self.edit108 ~= nil then self.edit108:destroy(); self.edit108 = nil; end;
-        if self.edit65 ~= nil then self.edit65:destroy(); self.edit65 = nil; end;
-        if self.layout37 ~= nil then self.layout37:destroy(); self.layout37 = nil; end;
-        if self.VeiculosMagicos ~= nil then self.VeiculosMagicos:destroy(); self.VeiculosMagicos = nil; end;
         if self.Concentracao ~= nil then self.Concentracao:destroy(); self.Concentracao = nil; end;
         if self.edit176 ~= nil then self.edit176:destroy(); self.edit176 = nil; end;
-        if self.efeitoFeitico ~= nil then self.efeitoFeitico:destroy(); self.efeitoFeitico = nil; end;
         if self.layout59 ~= nil then self.layout59:destroy(); self.layout59 = nil; end;
         if self.label69 ~= nil then self.label69:destroy(); self.label69 = nil; end;
         if self.edit60 ~= nil then self.edit60:destroy(); self.edit60 = nil; end;
         if self.dataLink5 ~= nil then self.dataLink5:destroy(); self.dataLink5 = nil; end;
-        if self.DEFE_QUAD ~= nil then self.DEFE_QUAD:destroy(); self.DEFE_QUAD = nil; end;
-        if self.ANTE_QUAD ~= nil then self.ANTE_QUAD:destroy(); self.ANTE_QUAD = nil; end;
-        if self.edit171 ~= nil then self.edit171:destroy(); self.edit171 = nil; end;
-        if self.rectangle38 ~= nil then self.rectangle38:destroy(); self.rectangle38 = nil; end;
-        if self.layout52 ~= nil then self.layout52:destroy(); self.layout52 = nil; end;
+        if self.rectangle106 ~= nil then self.rectangle106:destroy(); self.rectangle106 = nil; end;
+        if self.rectangle110 ~= nil then self.rectangle110:destroy(); self.rectangle110 = nil; end;
         if self.label39 ~= nil then self.label39:destroy(); self.label39 = nil; end;
-        if self.edit3 ~= nil then self.edit3:destroy(); self.edit3 = nil; end;
         if self.Furtividade ~= nil then self.Furtividade:destroy(); self.Furtividade = nil; end;
-        if self.edit102 ~= nil then self.edit102:destroy(); self.edit102 = nil; end;
-        if self.layout60 ~= nil then self.layout60:destroy(); self.layout60 = nil; end;
-        if self.button8 ~= nil then self.button8:destroy(); self.button8 = nil; end;
-        if self.label45 ~= nil then self.label45:destroy(); self.label45 = nil; end;
-        if self.tab1 ~= nil then self.tab1:destroy(); self.tab1 = nil; end;
         if self.layout57 ~= nil then self.layout57:destroy(); self.layout57 = nil; end;
-        if self.layout18 ~= nil then self.layout18:destroy(); self.layout18 = nil; end;
+        if self.layout67 ~= nil then self.layout67:destroy(); self.layout67 = nil; end;
         if self.edit6 ~= nil then self.edit6:destroy(); self.edit6 = nil; end;
         if self.edit107 ~= nil then self.edit107:destroy(); self.edit107 = nil; end;
         if self.button3 ~= nil then self.button3:destroy(); self.button3 = nil; end;
-        if self.layout67 ~= nil then self.layout67:destroy(); self.layout67 = nil; end;
         if self.image1 ~= nil then self.image1:destroy(); self.image1 = nil; end;
         if self.label40 ~= nil then self.label40:destroy(); self.label40 = nil; end;
-        if self.label128 ~= nil then self.label128:destroy(); self.label128 = nil; end;
         if self.rectangle63 ~= nil then self.rectangle63:destroy(); self.rectangle63 = nil; end;
-        if self.label9 ~= nil then self.label9:destroy(); self.label9 = nil; end;
+        if self.button18 ~= nil then self.button18:destroy(); self.button18 = nil; end;
         if self.label33 ~= nil then self.label33:destroy(); self.label33 = nil; end;
         if self.layout15 ~= nil then self.layout15:destroy(); self.layout15 = nil; end;
-        if self.button6 ~= nil then self.button6:destroy(); self.button6 = nil; end;
-        if self.button18 ~= nil then self.button18:destroy(); self.button18 = nil; end;
-        if self.layout7 ~= nil then self.layout7:destroy(); self.layout7 = nil; end;
-        if self.rectangle49 ~= nil then self.rectangle49:destroy(); self.rectangle49 = nil; end;
-        if self.rectangle64 ~= nil then self.rectangle64:destroy(); self.rectangle64 = nil; end;
+        if self.linhaDefesasFeitico ~= nil then self.linhaDefesasFeitico:destroy(); self.linhaDefesasFeitico = nil; end;
         if self.DuracaoGradBadge ~= nil then self.DuracaoGradBadge:destroy(); self.DuracaoGradBadge = nil; end;
-        if self.button21 ~= nil then self.button21:destroy(); self.button21 = nil; end;
-        if self.edit31 ~= nil then self.edit31:destroy(); self.edit31 = nil; end;
         if self.layout2 ~= nil then self.layout2:destroy(); self.layout2 = nil; end;
         if self.layout42 ~= nil then self.layout42:destroy(); self.layout42 = nil; end;
         if self.edit120 ~= nil then self.edit120:destroy(); self.edit120 = nil; end;
-        if self.Frustrado ~= nil then self.Frustrado:destroy(); self.Frustrado = nil; end;
-        if self.label7 ~= nil then self.label7:destroy(); self.label7 = nil; end;
-        if self.label122 ~= nil then self.label122:destroy(); self.label122 = nil; end;
+        if self.edit198 ~= nil then self.edit198:destroy(); self.edit198 = nil; end;
         if self.button16 ~= nil then self.button16:destroy(); self.button16 = nil; end;
         if self.button24 ~= nil then self.button24:destroy(); self.button24 = nil; end;
-        if self.edit198 ~= nil then self.edit198:destroy(); self.edit198 = nil; end;
         if self.richEdit1 ~= nil then self.richEdit1:destroy(); self.richEdit1 = nil; end;
-        if self.rectangle43 ~= nil then self.rectangle43:destroy(); self.rectangle43 = nil; end;
-        if self.layout45 ~= nil then self.layout45:destroy(); self.layout45 = nil; end;
-        if self.edit125 ~= nil then self.edit125:destroy(); self.edit125 = nil; end;
-        if self.edit10 ~= nil then self.edit10:destroy(); self.edit10 = nil; end;
-        if self.tipo ~= nil then self.tipo:destroy(); self.tipo = nil; end;
-        if self.label81 ~= nil then self.label81:destroy(); self.label81 = nil; end;
         if self.label127 ~= nil then self.label127:destroy(); self.label127 = nil; end;
-        if self.edit85 ~= nil then self.edit85:destroy(); self.edit85 = nil; end;
-        if self.richEdit4 ~= nil then self.richEdit4:destroy(); self.richEdit4 = nil; end;
-        if self.abaAnotacao5 ~= nil then self.abaAnotacao5:destroy(); self.abaAnotacao5 = nil; end;
-        if self.label11 ~= nil then self.label11:destroy(); self.label11 = nil; end;
+        if self.label81 ~= nil then self.label81:destroy(); self.label81 = nil; end;
+        if self.layout48 ~= nil then self.layout48:destroy(); self.layout48 = nil; end;
         if self.rectangle8 ~= nil then self.rectangle8:destroy(); self.rectangle8 = nil; end;
         if self.edit15 ~= nil then self.edit15:destroy(); self.edit15 = nil; end;
-        if self.label25 ~= nil then self.label25:destroy(); self.label25 = nil; end;
-        if self.layout48 ~= nil then self.layout48:destroy(); self.layout48 = nil; end;
-        if self.label84 ~= nil then self.label84:destroy(); self.label84 = nil; end;
         if self.edit184 ~= nil then self.edit184:destroy(); self.edit184 = nil; end;
         if self.paineisTextoFeitico ~= nil then self.paineisTextoFeitico:destroy(); self.paineisTextoFeitico = nil; end;
         if self.edit192 ~= nil then self.edit192:destroy(); self.edit192 = nil; end;
         if self.edit149 ~= nil then self.edit149:destroy(); self.edit149 = nil; end;
         if self.layout88 ~= nil then self.layout88:destroy(); self.layout88 = nil; end;
         if self.layout96 ~= nil then self.layout96:destroy(); self.layout96 = nil; end;
-        if self.rectangle5 ~= nil then self.rectangle5:destroy(); self.rectangle5 = nil; end;
         if self.label28 ~= nil then self.label28:destroy(); self.label28 = nil; end;
         if self.edit57 ~= nil then self.edit57:destroy(); self.edit57 = nil; end;
-        if self.label57 ~= nil then self.label57:destroy(); self.label57 = nil; end;
         if self.Fortitude ~= nil then self.Fortitude:destroy(); self.Fortitude = nil; end;
-        if self.edit189 ~= nil then self.edit189:destroy(); self.edit189 = nil; end;
-        if self.layout24 ~= nil then self.layout24:destroy(); self.layout24 = nil; end;
         if self.label100 ~= nil then self.label100:destroy(); self.label100 = nil; end;
-        if self.edit130 ~= nil then self.edit130:destroy(); self.edit130 = nil; end;
+        if self.label132 ~= nil then self.label132:destroy(); self.label132 = nil; end;
         if self.scrollBox1 ~= nil then self.scrollBox1:destroy(); self.scrollBox1 = nil; end;
-        if self.edit146 ~= nil then self.edit146:destroy(); self.edit146 = nil; end;
         if self.rectangle2 ~= nil then self.rectangle2:destroy(); self.rectangle2 = nil; end;
         if self.label50 ~= nil then self.label50:destroy(); self.label50 = nil; end;
-        if self.layout83 ~= nil then self.layout83:destroy(); self.layout83 = nil; end;
-        if self.layout93 ~= nil then self.layout93:destroy(); self.layout93 = nil; end;
-        if self.label132 ~= nil then self.label132:destroy(); self.label132 = nil; end;
         if self.rectangle55 ~= nil then self.rectangle55:destroy(); self.rectangle55 = nil; end;
         if self.layout23 ~= nil then self.layout23:destroy(); self.layout23 = nil; end;
         if self.edit143 ~= nil then self.edit143:destroy(); self.edit143 = nil; end;
-        if self.label105 ~= nil then self.label105:destroy(); self.label105 = nil; end;
-        if self.label139 ~= nil then self.label139:destroy(); self.label139 = nil; end;
+        if self.label146 ~= nil then self.label146:destroy(); self.label146 = nil; end;
         if self.layout104 ~= nil then self.layout104:destroy(); self.layout104 = nil; end;
-        if self.edit208 ~= nil then self.edit208:destroy(); self.edit208 = nil; end;
-        if self.version ~= nil then self.version:destroy(); self.version = nil; end;
-        if self.edit111 ~= nil then self.edit111:destroy(); self.edit111 = nil; end;
         if self.rectangle27 ~= nil then self.rectangle27:destroy(); self.rectangle27 = nil; end;
         if self.rectangle17 ~= nil then self.rectangle17:destroy(); self.rectangle17 = nil; end;
         if self.label77 ~= nil then self.label77:destroy(); self.label77 = nil; end;
-        if self.rectangle58 ~= nil then self.rectangle58:destroy(); self.rectangle58 = nil; end;
-        if self.colunaDescricao ~= nil then self.colunaDescricao:destroy(); self.colunaDescricao = nil; end;
         if self.edit78 ~= nil then self.edit78:destroy(); self.edit78 = nil; end;
-        if self.layout99 ~= nil then self.layout99:destroy(); self.layout99 = nil; end;
-        if self.layout101 ~= nil then self.layout101:destroy(); self.layout101 = nil; end;
         if self.edit203 ~= nil then self.edit203:destroy(); self.edit203 = nil; end;
         if self.edit114 ~= nil then self.edit114:destroy(); self.edit114 = nil; end;
-        if self.rectangle20 ~= nil then self.rectangle20:destroy(); self.rectangle20 = nil; end;
-        if self.rectangle12 ~= nil then self.rectangle12:destroy(); self.rectangle12 = nil; end;
-        if self.label92 ~= nil then self.label92:destroy(); self.label92 = nil; end;
-        if self.layout78 ~= nil then self.layout78:destroy(); self.layout78 = nil; end;
         if self.edit92 ~= nil then self.edit92:destroy(); self.edit92 = nil; end;
-        if self.edit75 ~= nil then self.edit75:destroy(); self.edit75 = nil; end;
-        if self.edit41 ~= nil then self.edit41:destroy(); self.edit41 = nil; end;
         if self.Atletismo ~= nil then self.Atletismo:destroy(); self.Atletismo = nil; end;
-        if self.rectangle98 ~= nil then self.rectangle98:destroy(); self.rectangle98 = nil; end;
-        if self.edit206 ~= nil then self.edit206:destroy(); self.edit206 = nil; end;
+        if self.botaoTesteDano ~= nil then self.botaoTesteDano:destroy(); self.botaoTesteDano = nil; end;
         if self.edit164 ~= nil then self.edit164:destroy(); self.edit164 = nil; end;
         if self.edit156 ~= nil then self.edit156:destroy(); self.edit156 = nil; end;
         if self.rectangle19 ~= nil then self.rectangle19:destroy(); self.rectangle19 = nil; end;
-        if self.Adivinhacao ~= nil then self.Adivinhacao:destroy(); self.Adivinhacao = nil; end;
         if self.label97 ~= nil then self.label97:destroy(); self.label97 = nil; end;
-        if self.edit97 ~= nil then self.edit97:destroy(); self.edit97 = nil; end;
-        if self.label110 ~= nil then self.label110:destroy(); self.label110 = nil; end;
         if self.rectangle87 ~= nil then self.rectangle87:destroy(); self.rectangle87 = nil; end;
         if self.rectangle97 ~= nil then self.rectangle97:destroy(); self.rectangle97 = nil; end;
-        if self.rectangle77 ~= nil then self.rectangle77:destroy(); self.rectangle77 = nil; end;
-        if self.REBA_QUAD ~= nil then self.REBA_QUAD:destroy(); self.REBA_QUAD = nil; end;
-        if self.edit161 ~= nil then self.edit161:destroy(); self.edit161 = nil; end;
-        if self.edit22 ~= nil then self.edit22:destroy(); self.edit22 = nil; end;
-        if self.label98 ~= nil then self.label98:destroy(); self.label98 = nil; end;
-        if self.layout72 ~= nil then self.layout72:destroy(); self.layout72 = nil; end;
         if self.checkBox2 ~= nil then self.checkBox2:destroy(); self.checkBox2 = nil; end;
-        if self.rectangle92 ~= nil then self.rectangle92:destroy(); self.rectangle92 = nil; end;
-        if self.rectangle35 ~= nil then self.rectangle35:destroy(); self.rectangle35 = nil; end;
-        if self.label61 ~= nil then self.label61:destroy(); self.label61 = nil; end;
         if self.edit158 ~= nil then self.edit158:destroy(); self.edit158 = nil; end;
         if self.edit25 ~= nil then self.edit25:destroy(); self.edit25 = nil; end;
         if self.layout77 ~= nil then self.layout77:destroy(); self.layout77 = nil; end;
-        if self.layout34 ~= nil then self.layout34:destroy(); self.layout34 = nil; end;
         if self.rectangle89 ~= nil then self.rectangle89:destroy(); self.rectangle89 = nil; end;
         if self.rectangle30 ~= nil then self.rectangle30:destroy(); self.rectangle30 = nil; end;
-        if self.edit28 ~= nil then self.edit28:destroy(); self.edit28 = nil; end;
         if self.edit63 ~= nil then self.edit63:destroy(); self.edit63 = nil; end;
         if self.layout31 ~= nil then self.layout31:destroy(); self.layout31 = nil; end;
+        if self.rectangle105 ~= nil then self.rectangle105:destroy(); self.rectangle105 = nil; end;
+        if self.rectangle115 ~= nil then self.rectangle115:destroy(); self.rectangle115 = nil; end;
         if self.tab9 ~= nil then self.tab9:destroy(); self.tab9 = nil; end;
-        if self.edit174 ~= nil then self.edit174:destroy(); self.edit174 = nil; end;
-        if self.button31 ~= nil then self.button31:destroy(); self.button31 = nil; end;
-        if self.form1 ~= nil then self.form1:destroy(); self.form1 = nil; end;
-        if self.dataLink7 ~= nil then self.dataLink7:destroy(); self.dataLink7 = nil; end;
-        if self.Grad ~= nil then self.Grad:destroy(); self.Grad = nil; end;
-        if self.rectangle100 ~= nil then self.rectangle100:destroy(); self.rectangle100 = nil; end;
-        if self.tab2 ~= nil then self.tab2:destroy(); self.tab2 = nil; end;
         if self.Iniciativa ~= nil then self.Iniciativa:destroy(); self.Iniciativa = nil; end;
-        if self.AGILIDADE ~= nil then self.AGILIDADE:destroy(); self.AGILIDADE = nil; end;
+        if self.layout50 ~= nil then self.layout50:destroy(); self.layout50 = nil; end;
         if self.edit5 ~= nil then self.edit5:destroy(); self.edit5 = nil; end;
         if self.edit104 ~= nil then self.edit104:destroy(); self.edit104 = nil; end;
         if self.edit69 ~= nil then self.edit69:destroy(); self.edit69 = nil; end;
-        if self.layout50 ~= nil then self.layout50:destroy(); self.layout50 = nil; end;
         if self.dataLink2 ~= nil then self.dataLink2:destroy(); self.dataLink2 = nil; end;
         if self.layout62 ~= nil then self.layout62:destroy(); self.layout62 = nil; end;
         if self.image2 ~= nil then self.image2:destroy(); self.image2 = nil; end;
         if self.label43 ~= nil then self.label43:destroy(); self.label43 = nil; end;
         if self.tab7 ~= nil then self.tab7:destroy(); self.tab7 = nil; end;
-        if self.layout55 ~= nil then self.layout55:destroy(); self.layout55 = nil; end;
         if self.label30 ~= nil then self.label30:destroy(); self.label30 = nil; end;
         if self.layout16 ~= nil then self.layout16:destroy(); self.layout16 = nil; end;
-        if self.button1 ~= nil then self.button1:destroy(); self.button1 = nil; end;
-        if self.edit39 ~= nil then self.edit39:destroy(); self.edit39 = nil; end;
         if self.PASS_QUAD ~= nil then self.PASS_QUAD:destroy(); self.PASS_QUAD = nil; end;
-        if self.layout69 ~= nil then self.layout69:destroy(); self.layout69 = nil; end;
-        if self.dataLink9 ~= nil then self.dataLink9:destroy(); self.dataLink9 = nil; end;
-        if self.edit128 ~= nil then self.edit128:destroy(); self.edit128 = nil; end;
-        if self.rectangle61 ~= nil then self.rectangle61:destroy(); self.rectangle61 = nil; end;
-        if self.layout13 ~= nil then self.layout13:destroy(); self.layout13 = nil; end;
-        if self.label35 ~= nil then self.label35:destroy(); self.label35 = nil; end;
+        if self.edit39 ~= nil then self.edit39:destroy(); self.edit39 = nil; end;
         if self.button4 ~= nil then self.button4:destroy(); self.button4 = nil; end;
-        if self.edit32 ~= nil then self.edit32:destroy(); self.edit32 = nil; end;
         if self.layout5 ~= nil then self.layout5:destroy(); self.layout5 = nil; end;
         if self.label49 ~= nil then self.label49:destroy(); self.label49 = nil; end;
         if self.edit18 ~= nil then self.edit18:destroy(); self.edit18 = nil; end;
         if self.button13 ~= nil then self.button13:destroy(); self.button13 = nil; end;
-        if self.label89 ~= nil then self.label89:destroy(); self.label89 = nil; end;
         if self.button23 ~= nil then self.button23:destroy(); self.button23 = nil; end;
         if self.edit37 ~= nil then self.edit37:destroy(); self.edit37 = nil; end;
-        if self.rectangle40 ~= nil then self.rectangle40:destroy(); self.rectangle40 = nil; end;
         if self.label19 ~= nil then self.label19:destroy(); self.label19 = nil; end;
-        if self.layout40 ~= nil then self.layout40:destroy(); self.layout40 = nil; end;
-        if self.edit126 ~= nil then self.edit126:destroy(); self.edit126 = nil; end;
-        if self.label5 ~= nil then self.label5:destroy(); self.label5 = nil; end;
-        if self.rectangle ~= nil then self.rectangle:destroy(); self.rectangle = nil; end;
-        if self.button14 ~= nil then self.button14:destroy(); self.button14 = nil; end;
-        if self.edit80 ~= nil then self.edit80:destroy(); self.edit80 = nil; end;
-        if self.Acrobacia ~= nil then self.Acrobacia:destroy(); self.Acrobacia = nil; end;
         if self.label124 ~= nil then self.label124:destroy(); self.label124 = nil; end;
+        if self.rectangle ~= nil then self.rectangle:destroy(); self.rectangle = nil; end;
+        if self.label5 ~= nil then self.label5:destroy(); self.label5 = nil; end;
         if self.PoderGradBadge ~= nil then self.PoderGradBadge:destroy(); self.PoderGradBadge = nil; end;
         if self.rectangle45 ~= nil then self.rectangle45:destroy(); self.rectangle45 = nil; end;
-        if self.button26 ~= nil then self.button26:destroy(); self.button26 = nil; end;
-        if self.richEdit3 ~= nil then self.richEdit3:destroy(); self.richEdit3 = nil; end;
-        if self.label12 ~= nil then self.label12:destroy(); self.label12 = nil; end;
-        if self.label20 ~= nil then self.label20:destroy(); self.label20 = nil; end;
-        if self.edit12 ~= nil then self.edit12:destroy(); self.edit12 = nil; end;
-        if self.edit181 ~= nil then self.edit181:destroy(); self.edit181 = nil; end;
-        if self.label87 ~= nil then self.label87:destroy(); self.label87 = nil; end;
         if self.edit191 ~= nil then self.edit191:destroy(); self.edit191 = nil; end;
+        if self.edit181 ~= nil then self.edit181:destroy(); self.edit181 = nil; end;
+        if self.edit12 ~= nil then self.edit12:destroy(); self.edit12 = nil; end;
         if self.edit87 ~= nil then self.edit87:destroy(); self.edit87 = nil; end;
         if self.richEdit6 ~= nil then self.richEdit6:destroy(); self.richEdit6 = nil; end;
-        if self.label108 ~= nil then self.label108:destroy(); self.label108 = nil; end;
         if self.abaAnotacao3 ~= nil then self.abaAnotacao3:destroy(); self.abaAnotacao3 = nil; end;
         if self.label17 ~= nil then self.label17:destroy(); self.label17 = nil; end;
         if self.label27 ~= nil then self.label27:destroy(); self.label27 = nil; end;
-        if self.edit17 ~= nil then self.edit17:destroy(); self.edit17 = nil; end;
         if self.edit54 ~= nil then self.edit54:destroy(); self.edit54 = nil; end;
-        if self.label58 ~= nil then self.label58:destroy(); self.label58 = nil; end;
-        if self.edit186 ~= nil then self.edit186:destroy(); self.edit186 = nil; end;
-        if self.edit194 ~= nil then self.edit194:destroy(); self.edit194 = nil; end;
-        if self.abasAnotacoes ~= nil then self.abasAnotacoes:destroy(); self.abasAnotacoes = nil; end;
         if self.VIGOR ~= nil then self.VIGOR:destroy(); self.VIGOR = nil; end;
-        if self.edit133 ~= nil then self.edit133:destroy(); self.edit133 = nil; end;
-        if self.layout86 ~= nil then self.layout86:destroy(); self.layout86 = nil; end;
-        if self.rectangle7 ~= nil then self.rectangle7:destroy(); self.rectangle7 = nil; end;
-        if self.label55 ~= nil then self.label55:destroy(); self.label55 = nil; end;
-        if self.edit51 ~= nil then self.edit51:destroy(); self.edit51 = nil; end;
-        if self.layout94 ~= nil then self.layout94:destroy(); self.layout94 = nil; end;
         if self.label131 ~= nil then self.label131:destroy(); self.label131 = nil; end;
         if self.scrollBox4 ~= nil then self.scrollBox4:destroy(); self.scrollBox4 = nil; end;
-        if self.LUTA ~= nil then self.LUTA:destroy(); self.LUTA = nil; end;
+        if self.rectangle7 ~= nil then self.rectangle7:destroy(); self.rectangle7 = nil; end;
+        if self.label55 ~= nil then self.label55:destroy(); self.label55 = nil; end;
         if self.rectangle50 ~= nil then self.rectangle50:destroy(); self.rectangle50 = nil; end;
         if self.layout26 ~= nil then self.layout26:destroy(); self.layout26 = nil; end;
         if self.CorpoACorpo ~= nil then self.CorpoACorpo:destroy(); self.CorpoACorpo = nil; end;
         if self.edit136 ~= nil then self.edit136:destroy(); self.edit136 = nil; end;
         if self.edit140 ~= nil then self.edit140:destroy(); self.edit140 = nil; end;
-        if self.label106 ~= nil then self.label106:destroy(); self.label106 = nil; end;
-        if self.scrollBox3 ~= nil then self.scrollBox3:destroy(); self.scrollBox3 = nil; end;
         if self.layout81 ~= nil then self.layout81:destroy(); self.layout81 = nil; end;
-        if self.Tiltado ~= nil then self.Tiltado:destroy(); self.Tiltado = nil; end;
-        if self.Poder ~= nil then self.Poder:destroy(); self.Poder = nil; end;
-        if self.Investigacao ~= nil then self.Investigacao:destroy(); self.Investigacao = nil; end;
         if self.layout91 ~= nil then self.layout91:destroy(); self.layout91 = nil; end;
-        if self.rectangle28 ~= nil then self.rectangle28:destroy(); self.rectangle28 = nil; end;
-        if self.rectangle57 ~= nil then self.rectangle57:destroy(); self.rectangle57 = nil; end;
-        if self.label74 ~= nil then self.label74:destroy(); self.label74 = nil; end;
+        if self.Poder ~= nil then self.Poder:destroy(); self.Poder = nil; end;
         if self.Duracao ~= nil then self.Duracao:destroy(); self.Duracao = nil; end;
-        if self.edit139 ~= nil then self.edit139:destroy(); self.edit139 = nil; end;
-        if self.label134 ~= nil then self.label134:destroy(); self.label134 = nil; end;
-        if self.VEL_QUAD ~= nil then self.VEL_QUAD:destroy(); self.VEL_QUAD = nil; end;
-        if self.layout102 ~= nil then self.layout102:destroy(); self.layout102 = nil; end;
+        if self.layout109 ~= nil then self.layout109:destroy(); self.layout109 = nil; end;
+        if self.rectangle28 ~= nil then self.rectangle28:destroy(); self.rectangle28 = nil; end;
+        if self.label74 ~= nil then self.label74:destroy(); self.label74 = nil; end;
         if self.edit113 ~= nil then self.edit113:destroy(); self.edit113 = nil; end;
-        if self.rectangle25 ~= nil then self.rectangle25:destroy(); self.rectangle25 = nil; end;
-        if self.rectangle11 ~= nil then self.rectangle11:destroy(); self.rectangle11 = nil; end;
         if self.layout28 ~= nil then self.layout28:destroy(); self.layout28 = nil; end;
-        if self.label71 ~= nil then self.label71:destroy(); self.label71 = nil; end;
         if self.label141 ~= nil then self.label141:destroy(); self.label141 = nil; end;
-        if self.edit76 ~= nil then self.edit76:destroy(); self.edit76 = nil; end;
-        if self.edit44 ~= nil then self.edit44:destroy(); self.edit44 = nil; end;
-        if self.edit201 ~= nil then self.edit201:destroy(); self.edit201 = nil; end;
-        if self.edit211 ~= nil then self.edit211:destroy(); self.edit211 = nil; end;
+        if self.FeiticoVontade ~= nil then self.FeiticoVontade:destroy(); self.FeiticoVontade = nil; end;
         if self.Vontade ~= nil then self.Vontade:destroy(); self.Vontade = nil; end;
-        if self.edit116 ~= nil then self.edit116:destroy(); self.edit116 = nil; end;
+        if self.edit169 ~= nil then self.edit169:destroy(); self.edit169 = nil; end;
         if self.edit155 ~= nil then self.edit155:destroy(); self.edit155 = nil; end;
-        if self.label113 ~= nil then self.label113:destroy(); self.label113 = nil; end;
+        if self.rectangle84 ~= nil then self.rectangle84:destroy(); self.rectangle84 = nil; end;
         if self.label90 ~= nil then self.label90:destroy(); self.label90 = nil; end;
         if self.GradGradBadge ~= nil then self.GradGradBadge:destroy(); self.GradGradBadge = nil; end;
-        if self.edit94 ~= nil then self.edit94:destroy(); self.edit94 = nil; end;
         if self.edit73 ~= nil then self.edit73:destroy(); self.edit73 = nil; end;
         if self.edit43 ~= nil then self.edit43:destroy(); self.edit43 = nil; end;
-        if self.edit169 ~= nil then self.edit169:destroy(); self.edit169 = nil; end;
-        if self.rectangle84 ~= nil then self.rectangle84:destroy(); self.rectangle84 = nil; end;
-        if self.Encantamentos ~= nil then self.Encantamentos:destroy(); self.Encantamentos = nil; end;
-        if self.rectangle72 ~= nil then self.rectangle72:destroy(); self.rectangle72 = nil; end;
-        if self.Dano ~= nil then self.Dano:destroy(); self.Dano = nil; end;
-        if self.edit162 ~= nil then self.edit162:destroy(); self.edit162 = nil; end;
-        if self.edit150 ~= nil then self.edit150:destroy(); self.edit150 = nil; end;
-        if self.label116 ~= nil then self.label116:destroy(); self.label116 = nil; end;
-        if self.label95 ~= nil then self.label95:destroy(); self.label95 = nil; end;
-        if self.rectangle81 ~= nil then self.rectangle81:destroy(); self.rectangle81 = nil; end;
-        if self.edit99 ~= nil then self.edit99:destroy(); self.edit99 = nil; end;
-        if self.rectangle91 ~= nil then self.rectangle91:destroy(); self.rectangle91 = nil; end;
         if self.edit204 ~= nil then self.edit204:destroy(); self.edit204 = nil; end;
+        if self.Encantamentos ~= nil then self.Encantamentos:destroy(); self.Encantamentos = nil; end;
+        if self.label116 ~= nil then self.label116:destroy(); self.label116 = nil; end;
+        if self.edit99 ~= nil then self.edit99:destroy(); self.edit99 = nil; end;
         if self.rectangle75 ~= nil then self.rectangle75:destroy(); self.rectangle75 = nil; end;
-        if self.label64 ~= nil then self.label64:destroy(); self.label64 = nil; end;
         if self.Tratamento ~= nil then self.Tratamento:destroy(); self.Tratamento = nil; end;
         if self.edit20 ~= nil then self.edit20:destroy(); self.edit20 = nil; end;
         if self.layout74 ~= nil then self.layout74:destroy(); self.layout74 = nil; end;
-        if self.layout39 ~= nil then self.layout39:destroy(); self.layout39 = nil; end;
-        if self.label119 ~= nil then self.label119:destroy(); self.label119 = nil; end;
-        if self.tabControl2 ~= nil then self.tabControl2:destroy(); self.tabControl2 = nil; end;
+        if self.layout112 ~= nil then self.layout112:destroy(); self.layout112 = nil; end;
         if self.Herbologia ~= nil then self.Herbologia:destroy(); self.Herbologia = nil; end;
         if self.rectangle33 ~= nil then self.rectangle33:destroy(); self.rectangle33 = nil; end;
-        if self.rectangle78 ~= nil then self.rectangle78:destroy(); self.rectangle78 = nil; end;
         if self.label63 ~= nil then self.label63:destroy(); self.label63 = nil; end;
         if self.edit66 ~= nil then self.edit66:destroy(); self.edit66 = nil; end;
         if self.layout36 ~= nil then self.layout36:destroy(); self.layout36 = nil; end;
         if self.Area ~= nil then self.Area:destroy(); self.Area = nil; end;
-        if self.edit177 ~= nil then self.edit177:destroy(); self.edit177 = nil; end;
-        if self.Azaracao ~= nil then self.Azaracao:destroy(); self.Azaracao = nil; end;
-        if self.layout58 ~= nil then self.layout58:destroy(); self.layout58 = nil; end;
-        if self.edit61 ~= nil then self.edit61:destroy(); self.edit61 = nil; end;
-        if self.layout33 ~= nil then self.layout33:destroy(); self.layout33 = nil; end;
+        if self.rectangle108 ~= nil then self.rectangle108:destroy(); self.rectangle108 = nil; end;
         if self.edit172 ~= nil then self.edit172:destroy(); self.edit172 = nil; end;
         if self.rectangle39 ~= nil then self.rectangle39:destroy(); self.rectangle39 = nil; end;
-        if self.label38 ~= nil then self.label38:destroy(); self.label38 = nil; end;
-        if self.edit101 ~= nil then self.edit101:destroy(); self.edit101 = nil; end;
         if self.layout61 ~= nil then self.layout61:destroy(); self.layout61 = nil; end;
+        if self.edit101 ~= nil then self.edit101:destroy(); self.edit101 = nil; end;
         if self.button9 ~= nil then self.button9:destroy(); self.button9 = nil; end;
-        if self.dataLink1 ~= nil then self.dataLink1:destroy(); self.dataLink1 = nil; end;
         if self.button33 ~= nil then self.button33:destroy(); self.button33 = nil; end;
+        if self.dataLink1 ~= nil then self.dataLink1:destroy(); self.dataLink1 = nil; end;
+        if self.rectangle102 ~= nil then self.rectangle102:destroy(); self.rectangle102 = nil; end;
         if self.label46 ~= nil then self.label46:destroy(); self.label46 = nil; end;
         if self.rectangle69 ~= nil then self.rectangle69:destroy(); self.rectangle69 = nil; end;
-        if self.layout56 ~= nil then self.layout56:destroy(); self.layout56 = nil; end;
-        if self.layout64 ~= nil then self.layout64:destroy(); self.layout64 = nil; end;
-        if self.edit7 ~= nil then self.edit7:destroy(); self.edit7 = nil; end;
-        if self.edit106 ~= nil then self.edit106:destroy(); self.edit106 = nil; end;
+        if self.FeiticoAparar ~= nil then self.FeiticoAparar:destroy(); self.FeiticoAparar = nil; end;
+        if self.FeiticoIniciativa ~= nil then self.FeiticoIniciativa:destroy(); self.FeiticoIniciativa = nil; end;
         if self.ContraFeitico ~= nil then self.ContraFeitico:destroy(); self.ContraFeitico = nil; end;
-        if self.label41 ~= nil then self.label41:destroy(); self.label41 = nil; end;
-        if self.tab5 ~= nil then self.tab5:destroy(); self.tab5 = nil; end;
-        if self.rectangle62 ~= nil then self.rectangle62:destroy(); self.rectangle62 = nil; end;
         if self.edit178 ~= nil then self.edit178:destroy(); self.edit178 = nil; end;
-        if self.label32 ~= nil then self.label32:destroy(); self.label32 = nil; end;
-        if self.layout14 ~= nil then self.layout14:destroy(); self.layout14 = nil; end;
         if self.button7 ~= nil then self.button7:destroy(); self.button7 = nil; end;
         if self.layout8 ~= nil then self.layout8:destroy(); self.layout8 = nil; end;
         if self.rectangle48 ~= nil then self.rectangle48:destroy(); self.rectangle48 = nil; end;
@@ -7679,129 +7905,441 @@ end
         if self.label37 ~= nil then self.label37:destroy(); self.label37 = nil; end;
         if self.edit88 ~= nil then self.edit88:destroy(); self.edit88 = nil; end;
         if self.edit30 ~= nil then self.edit30:destroy(); self.edit30 = nil; end;
-        if self.layout3 ~= nil then self.layout3:destroy(); self.layout3 = nil; end;
-        if self.layout43 ~= nil then self.layout43:destroy(); self.layout43 = nil; end;
-        if self.edit123 ~= nil then self.edit123:destroy(); self.edit123 = nil; end;
         if self.label121 ~= nil then self.label121:destroy(); self.label121 = nil; end;
-        if self.button11 ~= nil then self.button11:destroy(); self.button11 = nil; end;
-        if self.button25 ~= nil then self.button25:destroy(); self.button25 = nil; end;
         if self.colunaEfeito ~= nil then self.colunaEfeito:destroy(); self.colunaEfeito = nil; end;
-        if self.edit199 ~= nil then self.edit199:destroy(); self.edit199 = nil; end;
-        if self.edit35 ~= nil then self.edit35:destroy(); self.edit35 = nil; end;
         if self.rectangle42 ~= nil then self.rectangle42:destroy(); self.rectangle42 = nil; end;
         if self.layout46 ~= nil then self.layout46:destroy(); self.layout46 = nil; end;
         if self.edit124 ~= nil then self.edit124:destroy(); self.edit124 = nil; end;
-        if self.label126 ~= nil then self.label126:destroy(); self.label126 = nil; end;
-        if self.label82 ~= nil then self.label82:destroy(); self.label82 = nil; end;
         if self.button28 ~= nil then self.button28:destroy(); self.button28 = nil; end;
         if self.edit82 ~= nil then self.edit82:destroy(); self.edit82 = nil; end;
         if self.richEdit5 ~= nil then self.richEdit5:destroy(); self.richEdit5 = nil; end;
-        if self.rectangle47 ~= nil then self.rectangle47:destroy(); self.rectangle47 = nil; end;
         if self.abaAnotacao6 ~= nil then self.abaAnotacao6:destroy(); self.abaAnotacao6 = nil; end;
         if self.label10 ~= nil then self.label10:destroy(); self.label10 = nil; end;
         if self.label22 ~= nil then self.label22:destroy(); self.label22 = nil; end;
-        if self.edit14 ~= nil then self.edit14:destroy(); self.edit14 = nil; end;
         if self.edit59 ~= nil then self.edit59:destroy(); self.edit59 = nil; end;
         if self.Runas ~= nil then self.Runas:destroy(); self.Runas = nil; end;
         if self.Resistencia ~= nil then self.Resistencia:destroy(); self.Resistencia = nil; end;
-        if self.layout49 ~= nil then self.layout49:destroy(); self.layout49 = nil; end;
         if self.label85 ~= nil then self.label85:destroy(); self.label85 = nil; end;
-        if self.edit183 ~= nil then self.edit183:destroy(); self.edit183 = nil; end;
-        if self.colunaTestesBonus ~= nil then self.colunaTestesBonus:destroy(); self.colunaTestesBonus = nil; end;
-        if self.edit148 ~= nil then self.edit148:destroy(); self.edit148 = nil; end;
-        if self.edit193 ~= nil then self.edit193:destroy(); self.edit193 = nil; end;
-        if self.layout89 ~= nil then self.layout89:destroy(); self.layout89 = nil; end;
-        if self.label15 ~= nil then self.label15:destroy(); self.label15 = nil; end;
+        if self.edit196 ~= nil then self.edit196:destroy(); self.edit196 = nil; end;
         if self.rectangle4 ~= nil then self.rectangle4:destroy(); self.rectangle4 = nil; end;
-        if self.label29 ~= nil then self.label29:destroy(); self.label29 = nil; end;
-        if self.edit56 ~= nil then self.edit56:destroy(); self.edit56 = nil; end;
         if self.label56 ~= nil then self.label56:destroy(); self.label56 = nil; end;
         if self.edit188 ~= nil then self.edit188:destroy(); self.edit188 = nil; end;
-        if self.edit196 ~= nil then self.edit196:destroy(); self.edit196 = nil; end;
-        if self.abaAnotacao1 ~= nil then self.abaAnotacao1:destroy(); self.abaAnotacao1 = nil; end;
-        if self.richEdit8 ~= nil then self.richEdit8:destroy(); self.richEdit8 = nil; end;
         if self.layout25 ~= nil then self.layout25:destroy(); self.layout25 = nil; end;
         if self.edit145 ~= nil then self.edit145:destroy(); self.edit145 = nil; end;
         if self.edit131 ~= nil then self.edit131:destroy(); self.edit131 = nil; end;
-        if self.label103 ~= nil then self.label103:destroy(); self.label103 = nil; end;
         if self.layout84 ~= nil then self.layout84:destroy(); self.layout84 = nil; end;
-        if self.rectangle1 ~= nil then self.rectangle1:destroy(); self.rectangle1 = nil; end;
-        if self.label53 ~= nil then self.label53:destroy(); self.label53 = nil; end;
-        if self.edit53 ~= nil then self.edit53:destroy(); self.edit53 = nil; end;
         if self.layout92 ~= nil then self.layout92:destroy(); self.layout92 = nil; end;
-        if self.label133 ~= nil then self.label133:destroy(); self.label133 = nil; end;
-        if self.rectangle52 ~= nil then self.rectangle52:destroy(); self.rectangle52 = nil; end;
-        if self.layout20 ~= nil then self.layout20:destroy(); self.layout20 = nil; end;
+        if self.edit53 ~= nil then self.edit53:destroy(); self.edit53 = nil; end;
         if self.label79 ~= nil then self.label79:destroy(); self.label79 = nil; end;
         if self.ATRA_QUAD ~= nil then self.ATRA_QUAD:destroy(); self.ATRA_QUAD = nil; end;
-        if self.edit134 ~= nil then self.edit134:destroy(); self.edit134 = nil; end;
-        if self.edit142 ~= nil then self.edit142:destroy(); self.edit142 = nil; end;
         if self.label104 ~= nil then self.label104:destroy(); self.label104 = nil; end;
-        if self.edit209 ~= nil then self.edit209:destroy(); self.edit209 = nil; end;
-        if self.layout107 ~= nil then self.layout107:destroy(); self.layout107 = nil; end;
         if self.label136 ~= nil then self.label136:destroy(); self.label136 = nil; end;
-        if self.DESTREZA ~= nil then self.DESTREZA:destroy(); self.DESTREZA = nil; end;
-        if self.rectangle26 ~= nil then self.rectangle26:destroy(); self.rectangle26 = nil; end;
-        if self.rectangle14 ~= nil then self.rectangle14:destroy(); self.rectangle14 = nil; end;
-        if self.label76 ~= nil then self.label76:destroy(); self.label76 = nil; end;
-        if self.rectangle59 ~= nil then self.rectangle59:destroy(); self.rectangle59 = nil; end;
+        if self.edit209 ~= nil then self.edit209:destroy(); self.edit209 = nil; end;
         if self.popUp ~= nil then self.popUp:destroy(); self.popUp = nil; end;
+        if self.rectangle59 ~= nil then self.rectangle59:destroy(); self.rectangle59 = nil; end;
+        if self.label142 ~= nil then self.label142:destroy(); self.label142 = nil; end;
         if self.dataLink11 ~= nil then self.dataLink11:destroy(); self.dataLink11 = nil; end;
         if self.layout98 ~= nil then self.layout98:destroy(); self.layout98 = nil; end;
         if self.layout100 ~= nil then self.layout100:destroy(); self.layout100 = nil; end;
-        if self.edit115 ~= nil then self.edit115:destroy(); self.edit115 = nil; end;
+        if self.rectangle99 ~= nil then self.rectangle99:destroy(); self.rectangle99 = nil; end;
         if self.rectangle23 ~= nil then self.rectangle23:destroy(); self.rectangle23 = nil; end;
         if self.rectangle13 ~= nil then self.rectangle13:destroy(); self.rectangle13 = nil; end;
         if self.label73 ~= nil then self.label73:destroy(); self.label73 = nil; end;
-        if self.rectangle99 ~= nil then self.rectangle99:destroy(); self.rectangle99 = nil; end;
-        if self.edit91 ~= nil then self.edit91:destroy(); self.edit91 = nil; end;
         if self.edit74 ~= nil then self.edit74:destroy(); self.edit74 = nil; end;
         if self.edit46 ~= nil then self.edit46:destroy(); self.edit46 = nil; end;
         if self.edit207 ~= nil then self.edit207:destroy(); self.edit207 = nil; end;
         if self.edit118 ~= nil then self.edit118:destroy(); self.edit118 = nil; end;
-        if self.edit157 ~= nil then self.edit157:destroy(); self.edit157 = nil; end;
         if self.label111 ~= nil then self.label111:destroy(); self.label111 = nil; end;
-        if self.label96 ~= nil then self.label96:destroy(); self.label96 = nil; end;
-        if self.edit167 ~= nil then self.edit167:destroy(); self.edit167 = nil; end;
         if self.edit96 ~= nil then self.edit96:destroy(); self.edit96 = nil; end;
-        if self.edit71 ~= nil then self.edit71:destroy(); self.edit71 = nil; end;
-        if self.rectangle86 ~= nil then self.rectangle86:destroy(); self.rectangle86 = nil; end;
-        if self.rectangle94 ~= nil then self.rectangle94:destroy(); self.rectangle94 = nil; end;
-        if self.Range ~= nil then self.Range:destroy(); self.Range = nil; end;
         if self.rectangle70 ~= nil then self.rectangle70:destroy(); self.rectangle70 = nil; end;
         if self.edit160 ~= nil then self.edit160:destroy(); self.edit160 = nil; end;
         if self.DCAT ~= nil then self.DCAT:destroy(); self.DCAT = nil; end;
         if self.edit23 ~= nil then self.edit23:destroy(); self.edit23 = nil; end;
         if self.edit152 ~= nil then self.edit152:destroy(); self.edit152 = nil; end;
         if self.layout71 ~= nil then self.layout71:destroy(); self.layout71 = nil; end;
-        if self.label114 ~= nil then self.label114:destroy(); self.label114 = nil; end;
-        if self.tabControl1 ~= nil then self.tabControl1:destroy(); self.tabControl1 = nil; end;
-        if self.edit48 ~= nil then self.edit48:destroy(); self.edit48 = nil; end;
         if self.rectangle83 ~= nil then self.rectangle83:destroy(); self.rectangle83 = nil; end;
         if self.rectangle93 ~= nil then self.rectangle93:destroy(); self.rectangle93 = nil; end;
+        if self.edit48 ~= nil then self.edit48:destroy(); self.edit48 = nil; end;
+        if self.layout115 ~= nil then self.layout115:destroy(); self.layout115 = nil; end;
         if self.rectangle36 ~= nil then self.rectangle36:destroy(); self.rectangle36 = nil; end;
         if self.label66 ~= nil then self.label66:destroy(); self.label66 = nil; end;
+        if self.edit29 ~= nil then self.edit29:destroy(); self.edit29 = nil; end;
+        if self.tab10 ~= nil then self.tab10:destroy(); self.tab10 = nil; end;
+        if self.FORCA ~= nil then self.FORCA:destroy(); self.FORCA = nil; end;
+        if self.edit175 ~= nil then self.edit175:destroy(); self.edit175 = nil; end;
+        if self.label68 ~= nil then self.label68:destroy(); self.label68 = nil; end;
+        if self.button30 ~= nil then self.button30:destroy(); self.button30 = nil; end;
+        if self.dataLink4 ~= nil then self.dataLink4:destroy(); self.dataLink4 = nil; end;
+        if self.rectangle101 ~= nil then self.rectangle101:destroy(); self.rectangle101 = nil; end;
+        if self.rectangle111 ~= nil then self.rectangle111:destroy(); self.rectangle111 = nil; end;
+        if self.layout54 ~= nil then self.layout54:destroy(); self.layout54 = nil; end;
+        if self.layout66 ~= nil then self.layout66:destroy(); self.layout66 = nil; end;
+        if self.button2 ~= nil then self.button2:destroy(); self.button2 = nil; end;
+        if self.cabecalhoFeitico ~= nil then self.cabecalhoFeitico:destroy(); self.cabecalhoFeitico = nil; end;
+        if self.aqui ~= nil then self.aqui:destroy(); self.aqui = nil; end;
+        if self.rectangle60 ~= nil then self.rectangle60:destroy(); self.rectangle60 = nil; end;
+        if self.button19 ~= nil then self.button19:destroy(); self.button19 = nil; end;
+        if self.layout12 ~= nil then self.layout12:destroy(); self.layout12 = nil; end;
+        if self.label34 ~= nil then self.label34:destroy(); self.label34 = nil; end;
+        if self.layout1 ~= nil then self.layout1:destroy(); self.layout1 = nil; end;
+        if self.layout41 ~= nil then self.layout41:destroy(); self.layout41 = nil; end;
+        if self.edit121 ~= nil then self.edit121:destroy(); self.edit121 = nil; end;
+        if self.button17 ~= nil then self.button17:destroy(); self.button17 = nil; end;
+        if self.button27 ~= nil then self.button27:destroy(); self.button27 = nil; end;
+        if self.edit81 ~= nil then self.edit81:destroy(); self.edit81 = nil; end;
+        if self.label21 ~= nil then self.label21:destroy(); self.label21 = nil; end;
+        if self.label80 ~= nil then self.label80:destroy(); self.label80 = nil; end;
+        if self.edit195 ~= nil then self.edit195:destroy(); self.edit195 = nil; end;
+        if self.rectangle9 ~= nil then self.rectangle9:destroy(); self.rectangle9 = nil; end;
+        if self.edit16 ~= nil then self.edit16:destroy(); self.edit16 = nil; end;
+        if self.edit185 ~= nil then self.edit185:destroy(); self.edit185 = nil; end;
+        if self.descricaoFeitico ~= nil then self.descricaoFeitico:destroy(); self.descricaoFeitico = nil; end;
+        if self.layout87 ~= nil then self.layout87:destroy(); self.layout87 = nil; end;
+        if self.layout97 ~= nil then self.layout97:destroy(); self.layout97 = nil; end;
+        if self.edit50 ~= nil then self.edit50:destroy(); self.edit50 = nil; end;
+        if self.label101 ~= nil then self.label101:destroy(); self.label101 = nil; end;
+        if self.label135 ~= nil then self.label135:destroy(); self.label135 = nil; end;
+        if self.rectangle3 ~= nil then self.rectangle3:destroy(); self.rectangle3 = nil; end;
+        if self.Persuacao ~= nil then self.Persuacao:destroy(); self.Persuacao = nil; end;
+        if self.label51 ~= nil then self.label51:destroy(); self.label51 = nil; end;
+        if self.rectangle54 ~= nil then self.rectangle54:destroy(); self.rectangle54 = nil; end;
+        if self.layout22 ~= nil then self.layout22:destroy(); self.layout22 = nil; end;
+        if self.outrasPericias_record ~= nil then self.outrasPericias_record:destroy(); self.outrasPericias_record = nil; end;
+        if self.label147 ~= nil then self.label147:destroy(); self.label147 = nil; end;
+        if self.layout105 ~= nil then self.layout105:destroy(); self.layout105 = nil; end;
+        if self.RangeGradBadge ~= nil then self.RangeGradBadge:destroy(); self.RangeGradBadge = nil; end;
+        if self.rectangle24 ~= nil then self.rectangle24:destroy(); self.rectangle24 = nil; end;
+        if self.rectangle16 ~= nil then self.rectangle16:destroy(); self.rectangle16 = nil; end;
+        if self.label70 ~= nil then self.label70:destroy(); self.label70 = nil; end;
+        if self.edit79 ~= nil then self.edit79:destroy(); self.edit79 = nil; end;
+        if self.edit45 ~= nil then self.edit45:destroy(); self.edit45 = nil; end;
+        if self.edit202 ~= nil then self.edit202:destroy(); self.edit202 = nil; end;
+        if self.edit210 ~= nil then self.edit210:destroy(); self.edit210 = nil; end;
+        if self.edit117 ~= nil then self.edit117:destroy(); self.edit117 = nil; end;
+        if self.Percepcao ~= nil then self.Percepcao:destroy(); self.Percepcao = nil; end;
+        if self.edit93 ~= nil then self.edit93:destroy(); self.edit93 = nil; end;
+        if self.rectangle73 ~= nil then self.rectangle73:destroy(); self.rectangle73 = nil; end;
+        if self.edit165 ~= nil then self.edit165:destroy(); self.edit165 = nil; end;
+        if self.edit151 ~= nil then self.edit151:destroy(); self.edit151 = nil; end;
+        if self.rectangle18 ~= nil then self.rectangle18:destroy(); self.rectangle18 = nil; end;
+        if self.label94 ~= nil then self.label94:destroy(); self.label94 = nil; end;
+        if self.rectangle80 ~= nil then self.rectangle80:destroy(); self.rectangle80 = nil; end;
+        if self.rectangle96 ~= nil then self.rectangle96:destroy(); self.rectangle96 = nil; end;
+        if self.painelBonusFeitico ~= nil then self.painelBonusFeitico:destroy(); self.painelBonusFeitico = nil; end;
+        if self.label65 ~= nil then self.label65:destroy(); self.label65 = nil; end;
+        if self.layout38 ~= nil then self.layout38:destroy(); self.layout38 = nil; end;
+        if self.checkBox3 ~= nil then self.checkBox3:destroy(); self.checkBox3 = nil; end;
+        if self.tabControl3 ~= nil then self.tabControl3:destroy(); self.tabControl3 = nil; end;
+        if self.rectangle79 ~= nil then self.rectangle79:destroy(); self.rectangle79 = nil; end;
+        if self.escola ~= nil then self.escola:destroy(); self.escola = nil; end;
+        if self.edit24 ~= nil then self.edit24:destroy(); self.edit24 = nil; end;
+        if self.Fadigado ~= nil then self.Fadigado:destroy(); self.Fadigado = nil; end;
+        if self.edit62 ~= nil then self.edit62:destroy(); self.edit62 = nil; end;
+        if self.layout32 ~= nil then self.layout32:destroy(); self.layout32 = nil; end;
+        if self.rectangle104 ~= nil then self.rectangle104:destroy(); self.rectangle104 = nil; end;
+        if self.layout51 ~= nil then self.layout51:destroy(); self.layout51 = nil; end;
+        if self.layout65 ~= nil then self.layout65:destroy(); self.layout65 = nil; end;
+        if self.edit4 ~= nil then self.edit4:destroy(); self.edit4 = nil; end;
+        if self.edit105 ~= nil then self.edit105:destroy(); self.edit105 = nil; end;
+        if self.edit68 ~= nil then self.edit68:destroy(); self.edit68 = nil; end;
+        if self.label42 ~= nil then self.label42:destroy(); self.label42 = nil; end;
+        if self.tab4 ~= nil then self.tab4:destroy(); self.tab4 = nil; end;
+        if self.label31 ~= nil then self.label31:destroy(); self.label31 = nil; end;
+        if self.layout17 ~= nil then self.layout17:destroy(); self.layout17 = nil; end;
+        if self.AreaGradBadge ~= nil then self.AreaGradBadge:destroy(); self.AreaGradBadge = nil; end;
+        if self.layout4 ~= nil then self.layout4:destroy(); self.layout4 = nil; end;
+        if self.label48 ~= nil then self.label48:destroy(); self.label48 = nil; end;
+        if self.edit122 ~= nil then self.edit122:destroy(); self.edit122 = nil; end;
+        if self.edit19 ~= nil then self.edit19:destroy(); self.edit19 = nil; end;
+        if self.button10 ~= nil then self.button10:destroy(); self.button10 = nil; end;
+        if self.button22 ~= nil then self.button22:destroy(); self.button22 = nil; end;
+        if self.edit34 ~= nil then self.edit34:destroy(); self.edit34 = nil; end;
+        if self.DanoGradBadge ~= nil then self.DanoGradBadge:destroy(); self.DanoGradBadge = nil; end;
+        if self.label125 ~= nil then self.label125:destroy(); self.label125 = nil; end;
+        if self.label4 ~= nil then self.label4:destroy(); self.label4 = nil; end;
+        if self.label83 ~= nil then self.label83:destroy(); self.label83 = nil; end;
+        if self.rectangle46 ~= nil then self.rectangle46:destroy(); self.rectangle46 = nil; end;
+        if self.edit190 ~= nil then self.edit190:destroy(); self.edit190 = nil; end;
+        if self.edit182 ~= nil then self.edit182:destroy(); self.edit182 = nil; end;
+        if self.edit13 ~= nil then self.edit13:destroy(); self.edit13 = nil; end;
+        if self.edit86 ~= nil then self.edit86:destroy(); self.edit86 = nil; end;
+        if self.abaAnotacao2 ~= nil then self.abaAnotacao2:destroy(); self.abaAnotacao2 = nil; end;
+        if self.label14 ~= nil then self.label14:destroy(); self.label14 = nil; end;
+        if self.label26 ~= nil then self.label26:destroy(); self.label26 = nil; end;
+        if self.edit55 ~= nil then self.edit55:destroy(); self.edit55 = nil; end;
+        if self.CriaturasMagicas ~= nil then self.CriaturasMagicas:destroy(); self.CriaturasMagicas = nil; end;
+        if self.PRESENCA ~= nil then self.PRESENCA:destroy(); self.PRESENCA = nil; end;
+        if self.label102 ~= nil then self.label102:destroy(); self.label102 = nil; end;
+        if self.label130 ~= nil then self.label130:destroy(); self.label130 = nil; end;
+        if self.label52 ~= nil then self.label52:destroy(); self.label52 = nil; end;
+        if self.rectangle53 ~= nil then self.rectangle53:destroy(); self.rectangle53 = nil; end;
+        if self.layout21 ~= nil then self.layout21:destroy(); self.layout21 = nil; end;
+        if self.edit141 ~= nil then self.edit141:destroy(); self.edit141 = nil; end;
+        if self.edit135 ~= nil then self.edit135:destroy(); self.edit135 = nil; end;
+        if self.layout80 ~= nil then self.layout80:destroy(); self.layout80 = nil; end;
+        if self.layout106 ~= nil then self.layout106:destroy(); self.layout106 = nil; end;
+        if self.label148 ~= nil then self.label148:destroy(); self.label148 = nil; end;
+        if self.abaAnotacao8 ~= nil then self.abaAnotacao8:destroy(); self.abaAnotacao8 = nil; end;
+        if self.rectangle29 ~= nil then self.rectangle29:destroy(); self.rectangle29 = nil; end;
+        if self.rectangle15 ~= nil then self.rectangle15:destroy(); self.rectangle15 = nil; end;
+        if self.label75 ~= nil then self.label75:destroy(); self.label75 = nil; end;
+        if self.edit112 ~= nil then self.edit112:destroy(); self.edit112 = nil; end;
+        if self.edit90 ~= nil then self.edit90:destroy(); self.edit90 = nil; end;
+        if self.CD ~= nil then self.CD:destroy(); self.CD = nil; end;
+        if self.kekzin ~= nil then self.kekzin:destroy(); self.kekzin = nil; end;
+        if self.edit166 ~= nil then self.edit166:destroy(); self.edit166 = nil; end;
+        if self.edit154 ~= nil then self.edit154:destroy(); self.edit154 = nil; end;
+        if self.rectangle85 ~= nil then self.rectangle85:destroy(); self.rectangle85 = nil; end;
+        if self.label91 ~= nil then self.label91:destroy(); self.label91 = nil; end;
+        if self.rectangle95 ~= nil then self.rectangle95:destroy(); self.rectangle95 = nil; end;
+        if self.edit70 ~= nil then self.edit70:destroy(); self.edit70 = nil; end;
+        if self.edit42 ~= nil then self.edit42:destroy(); self.edit42 = nil; end;
+        if self.label115 ~= nil then self.label115:destroy(); self.label115 = nil; end;
+        if self.checkBox4 ~= nil then self.checkBox4:destroy(); self.checkBox4 = nil; end;
+        if self.rectangle74 ~= nil then self.rectangle74:destroy(); self.rectangle74 = nil; end;
+        if self.edit27 ~= nil then self.edit27:destroy(); self.edit27 = nil; end;
+        if self.layout75 ~= nil then self.layout75:destroy(); self.layout75 = nil; end;
+        if self.Atualidades ~= nil then self.Atualidades:destroy(); self.Atualidades = nil; end;
+        if self.layout111 ~= nil then self.layout111:destroy(); self.layout111 = nil; end;
+        if self.rectangle32 ~= nil then self.rectangle32:destroy(); self.rectangle32 = nil; end;
+        if self.label62 ~= nil then self.label62:destroy(); self.label62 = nil; end;
+        if self.edit9 ~= nil then self.edit9:destroy(); self.edit9 = nil; end;
+        if self.edit108 ~= nil then self.edit108:destroy(); self.edit108 = nil; end;
+        if self.edit65 ~= nil then self.edit65:destroy(); self.edit65 = nil; end;
+        if self.layout37 ~= nil then self.layout37:destroy(); self.layout37 = nil; end;
+        if self.VeiculosMagicos ~= nil then self.VeiculosMagicos:destroy(); self.VeiculosMagicos = nil; end;
+        if self.efeitoFeitico ~= nil then self.efeitoFeitico:destroy(); self.efeitoFeitico = nil; end;
+        if self.DEFE_QUAD ~= nil then self.DEFE_QUAD:destroy(); self.DEFE_QUAD = nil; end;
+        if self.ANTE_QUAD ~= nil then self.ANTE_QUAD:destroy(); self.ANTE_QUAD = nil; end;
+        if self.edit171 ~= nil then self.edit171:destroy(); self.edit171 = nil; end;
+        if self.rectangle38 ~= nil then self.rectangle38:destroy(); self.rectangle38 = nil; end;
+        if self.layout52 ~= nil then self.layout52:destroy(); self.layout52 = nil; end;
+        if self.layout60 ~= nil then self.layout60:destroy(); self.layout60 = nil; end;
+        if self.edit3 ~= nil then self.edit3:destroy(); self.edit3 = nil; end;
+        if self.edit102 ~= nil then self.edit102:destroy(); self.edit102 = nil; end;
+        if self.button8 ~= nil then self.button8:destroy(); self.button8 = nil; end;
+        if self.label45 ~= nil then self.label45:destroy(); self.label45 = nil; end;
+        if self.tab1 ~= nil then self.tab1:destroy(); self.tab1 = nil; end;
+        if self.layout18 ~= nil then self.layout18:destroy(); self.layout18 = nil; end;
+        if self.label128 ~= nil then self.label128:destroy(); self.label128 = nil; end;
+        if self.label9 ~= nil then self.label9:destroy(); self.label9 = nil; end;
+        if self.button6 ~= nil then self.button6:destroy(); self.button6 = nil; end;
+        if self.layout7 ~= nil then self.layout7:destroy(); self.layout7 = nil; end;
+        if self.rectangle49 ~= nil then self.rectangle49:destroy(); self.rectangle49 = nil; end;
+        if self.rectangle64 ~= nil then self.rectangle64:destroy(); self.rectangle64 = nil; end;
+        if self.button21 ~= nil then self.button21:destroy(); self.button21 = nil; end;
+        if self.edit31 ~= nil then self.edit31:destroy(); self.edit31 = nil; end;
+        if self.label122 ~= nil then self.label122:destroy(); self.label122 = nil; end;
+        if self.Frustrado ~= nil then self.Frustrado:destroy(); self.Frustrado = nil; end;
+        if self.label7 ~= nil then self.label7:destroy(); self.label7 = nil; end;
+        if self.rectangle43 ~= nil then self.rectangle43:destroy(); self.rectangle43 = nil; end;
+        if self.layout45 ~= nil then self.layout45:destroy(); self.layout45 = nil; end;
+        if self.edit125 ~= nil then self.edit125:destroy(); self.edit125 = nil; end;
+        if self.edit10 ~= nil then self.edit10:destroy(); self.edit10 = nil; end;
+        if self.tipo ~= nil then self.tipo:destroy(); self.tipo = nil; end;
+        if self.edit85 ~= nil then self.edit85:destroy(); self.edit85 = nil; end;
+        if self.richEdit4 ~= nil then self.richEdit4:destroy(); self.richEdit4 = nil; end;
+        if self.abaAnotacao5 ~= nil then self.abaAnotacao5:destroy(); self.abaAnotacao5 = nil; end;
+        if self.label11 ~= nil then self.label11:destroy(); self.label11 = nil; end;
+        if self.label25 ~= nil then self.label25:destroy(); self.label25 = nil; end;
+        if self.label84 ~= nil then self.label84:destroy(); self.label84 = nil; end;
+        if self.rectangle5 ~= nil then self.rectangle5:destroy(); self.rectangle5 = nil; end;
+        if self.label57 ~= nil then self.label57:destroy(); self.label57 = nil; end;
+        if self.edit189 ~= nil then self.edit189:destroy(); self.edit189 = nil; end;
+        if self.layout24 ~= nil then self.layout24:destroy(); self.layout24 = nil; end;
+        if self.edit146 ~= nil then self.edit146:destroy(); self.edit146 = nil; end;
+        if self.edit130 ~= nil then self.edit130:destroy(); self.edit130 = nil; end;
+        if self.layout83 ~= nil then self.layout83:destroy(); self.layout83 = nil; end;
+        if self.layout93 ~= nil then self.layout93:destroy(); self.layout93 = nil; end;
+        if self.FeiticoReflexo ~= nil then self.FeiticoReflexo:destroy(); self.FeiticoReflexo = nil; end;
+        if self.label105 ~= nil then self.label105:destroy(); self.label105 = nil; end;
+        if self.label139 ~= nil then self.label139:destroy(); self.label139 = nil; end;
+        if self.edit208 ~= nil then self.edit208:destroy(); self.edit208 = nil; end;
+        if self.version ~= nil then self.version:destroy(); self.version = nil; end;
+        if self.edit111 ~= nil then self.edit111:destroy(); self.edit111 = nil; end;
+        if self.rectangle58 ~= nil then self.rectangle58:destroy(); self.rectangle58 = nil; end;
+        if self.colunaDescricao ~= nil then self.colunaDescricao:destroy(); self.colunaDescricao = nil; end;
+        if self.label143 ~= nil then self.label143:destroy(); self.label143 = nil; end;
+        if self.layout99 ~= nil then self.layout99:destroy(); self.layout99 = nil; end;
+        if self.layout101 ~= nil then self.layout101:destroy(); self.layout101 = nil; end;
+        if self.rectangle98 ~= nil then self.rectangle98:destroy(); self.rectangle98 = nil; end;
+        if self.rectangle20 ~= nil then self.rectangle20:destroy(); self.rectangle20 = nil; end;
+        if self.rectangle12 ~= nil then self.rectangle12:destroy(); self.rectangle12 = nil; end;
+        if self.label92 ~= nil then self.label92:destroy(); self.label92 = nil; end;
+        if self.layout78 ~= nil then self.layout78:destroy(); self.layout78 = nil; end;
+        if self.edit75 ~= nil then self.edit75:destroy(); self.edit75 = nil; end;
+        if self.edit41 ~= nil then self.edit41:destroy(); self.edit41 = nil; end;
+        if self.edit206 ~= nil then self.edit206:destroy(); self.edit206 = nil; end;
+        if self.label110 ~= nil then self.label110:destroy(); self.label110 = nil; end;
+        if self.Adivinhacao ~= nil then self.Adivinhacao:destroy(); self.Adivinhacao = nil; end;
+        if self.edit97 ~= nil then self.edit97:destroy(); self.edit97 = nil; end;
+        if self.rectangle77 ~= nil then self.rectangle77:destroy(); self.rectangle77 = nil; end;
+        if self.REBA_QUAD ~= nil then self.REBA_QUAD:destroy(); self.REBA_QUAD = nil; end;
+        if self.edit161 ~= nil then self.edit161:destroy(); self.edit161 = nil; end;
+        if self.edit22 ~= nil then self.edit22:destroy(); self.edit22 = nil; end;
+        if self.label98 ~= nil then self.label98:destroy(); self.label98 = nil; end;
+        if self.layout72 ~= nil then self.layout72:destroy(); self.layout72 = nil; end;
+        if self.rectangle92 ~= nil then self.rectangle92:destroy(); self.rectangle92 = nil; end;
+        if self.layout114 ~= nil then self.layout114:destroy(); self.layout114 = nil; end;
+        if self.rectangle35 ~= nil then self.rectangle35:destroy(); self.rectangle35 = nil; end;
+        if self.label61 ~= nil then self.label61:destroy(); self.label61 = nil; end;
+        if self.layout34 ~= nil then self.layout34:destroy(); self.layout34 = nil; end;
+        if self.edit28 ~= nil then self.edit28:destroy(); self.edit28 = nil; end;
+        if self.edit174 ~= nil then self.edit174:destroy(); self.edit174 = nil; end;
+        if self.button31 ~= nil then self.button31:destroy(); self.button31 = nil; end;
+        if self.form1 ~= nil then self.form1:destroy(); self.form1 = nil; end;
+        if self.dataLink7 ~= nil then self.dataLink7:destroy(); self.dataLink7 = nil; end;
+        if self.Grad ~= nil then self.Grad:destroy(); self.Grad = nil; end;
+        if self.rectangle100 ~= nil then self.rectangle100:destroy(); self.rectangle100 = nil; end;
+        if self.rectangle112 ~= nil then self.rectangle112:destroy(); self.rectangle112 = nil; end;
+        if self.tab2 ~= nil then self.tab2:destroy(); self.tab2 = nil; end;
+        if self.AGILIDADE ~= nil then self.AGILIDADE:destroy(); self.AGILIDADE = nil; end;
+        if self.layout55 ~= nil then self.layout55:destroy(); self.layout55 = nil; end;
+        if self.layout69 ~= nil then self.layout69:destroy(); self.layout69 = nil; end;
+        if self.button1 ~= nil then self.button1:destroy(); self.button1 = nil; end;
+        if self.dataLink9 ~= nil then self.dataLink9:destroy(); self.dataLink9 = nil; end;
+        if self.edit128 ~= nil then self.edit128:destroy(); self.edit128 = nil; end;
+        if self.rectangle61 ~= nil then self.rectangle61:destroy(); self.rectangle61 = nil; end;
+        if self.layout13 ~= nil then self.layout13:destroy(); self.layout13 = nil; end;
+        if self.label35 ~= nil then self.label35:destroy(); self.label35 = nil; end;
+        if self.edit32 ~= nil then self.edit32:destroy(); self.edit32 = nil; end;
+        if self.label89 ~= nil then self.label89:destroy(); self.label89 = nil; end;
+        if self.rectangle40 ~= nil then self.rectangle40:destroy(); self.rectangle40 = nil; end;
+        if self.layout40 ~= nil then self.layout40:destroy(); self.layout40 = nil; end;
+        if self.edit126 ~= nil then self.edit126:destroy(); self.edit126 = nil; end;
+        if self.button14 ~= nil then self.button14:destroy(); self.button14 = nil; end;
+        if self.button26 ~= nil then self.button26:destroy(); self.button26 = nil; end;
+        if self.edit80 ~= nil then self.edit80:destroy(); self.edit80 = nil; end;
+        if self.Acrobacia ~= nil then self.Acrobacia:destroy(); self.Acrobacia = nil; end;
+        if self.richEdit3 ~= nil then self.richEdit3:destroy(); self.richEdit3 = nil; end;
+        if self.label12 ~= nil then self.label12:destroy(); self.label12 = nil; end;
+        if self.label20 ~= nil then self.label20:destroy(); self.label20 = nil; end;
+        if self.label87 ~= nil then self.label87:destroy(); self.label87 = nil; end;
+        if self.label108 ~= nil then self.label108:destroy(); self.label108 = nil; end;
+        if self.edit194 ~= nil then self.edit194:destroy(); self.edit194 = nil; end;
+        if self.label58 ~= nil then self.label58:destroy(); self.label58 = nil; end;
+        if self.edit17 ~= nil then self.edit17:destroy(); self.edit17 = nil; end;
+        if self.edit186 ~= nil then self.edit186:destroy(); self.edit186 = nil; end;
+        if self.abasAnotacoes ~= nil then self.abasAnotacoes:destroy(); self.abasAnotacoes = nil; end;
+        if self.edit133 ~= nil then self.edit133:destroy(); self.edit133 = nil; end;
+        if self.layout86 ~= nil then self.layout86:destroy(); self.layout86 = nil; end;
+        if self.layout94 ~= nil then self.layout94:destroy(); self.layout94 = nil; end;
+        if self.edit51 ~= nil then self.edit51:destroy(); self.edit51 = nil; end;
+        if self.botaoTesteEfeito ~= nil then self.botaoTesteEfeito:destroy(); self.botaoTesteEfeito = nil; end;
+        if self.LUTA ~= nil then self.LUTA:destroy(); self.LUTA = nil; end;
+        if self.label106 ~= nil then self.label106:destroy(); self.label106 = nil; end;
+        if self.label134 ~= nil then self.label134:destroy(); self.label134 = nil; end;
+        if self.scrollBox3 ~= nil then self.scrollBox3:destroy(); self.scrollBox3 = nil; end;
+        if self.Tiltado ~= nil then self.Tiltado:destroy(); self.Tiltado = nil; end;
+        if self.Investigacao ~= nil then self.Investigacao:destroy(); self.Investigacao = nil; end;
+        if self.rectangle57 ~= nil then self.rectangle57:destroy(); self.rectangle57 = nil; end;
+        if self.edit139 ~= nil then self.edit139:destroy(); self.edit139 = nil; end;
+        if self.label144 ~= nil then self.label144:destroy(); self.label144 = nil; end;
+        if self.VEL_QUAD ~= nil then self.VEL_QUAD:destroy(); self.VEL_QUAD = nil; end;
+        if self.layout102 ~= nil then self.layout102:destroy(); self.layout102 = nil; end;
+        if self.rectangle25 ~= nil then self.rectangle25:destroy(); self.rectangle25 = nil; end;
+        if self.rectangle11 ~= nil then self.rectangle11:destroy(); self.rectangle11 = nil; end;
+        if self.label71 ~= nil then self.label71:destroy(); self.label71 = nil; end;
+        if self.edit76 ~= nil then self.edit76:destroy(); self.edit76 = nil; end;
+        if self.edit44 ~= nil then self.edit44:destroy(); self.edit44 = nil; end;
+        if self.edit201 ~= nil then self.edit201:destroy(); self.edit201 = nil; end;
+        if self.edit211 ~= nil then self.edit211:destroy(); self.edit211 = nil; end;
+        if self.edit116 ~= nil then self.edit116:destroy(); self.edit116 = nil; end;
+        if self.label113 ~= nil then self.label113:destroy(); self.label113 = nil; end;
+        if self.Dano ~= nil then self.Dano:destroy(); self.Dano = nil; end;
+        if self.edit94 ~= nil then self.edit94:destroy(); self.edit94 = nil; end;
+        if self.rectangle72 ~= nil then self.rectangle72:destroy(); self.rectangle72 = nil; end;
+        if self.edit162 ~= nil then self.edit162:destroy(); self.edit162 = nil; end;
+        if self.edit150 ~= nil then self.edit150:destroy(); self.edit150 = nil; end;
+        if self.rectangle81 ~= nil then self.rectangle81:destroy(); self.rectangle81 = nil; end;
+        if self.label95 ~= nil then self.label95:destroy(); self.label95 = nil; end;
+        if self.rectangle91 ~= nil then self.rectangle91:destroy(); self.rectangle91 = nil; end;
+        if self.label64 ~= nil then self.label64:destroy(); self.label64 = nil; end;
+        if self.label119 ~= nil then self.label119:destroy(); self.label119 = nil; end;
+        if self.layout39 ~= nil then self.layout39:destroy(); self.layout39 = nil; end;
+        if self.tabControl2 ~= nil then self.tabControl2:destroy(); self.tabControl2 = nil; end;
+        if self.rectangle78 ~= nil then self.rectangle78:destroy(); self.rectangle78 = nil; end;
+        if self.edit177 ~= nil then self.edit177:destroy(); self.edit177 = nil; end;
+        if self.Azaracao ~= nil then self.Azaracao:destroy(); self.Azaracao = nil; end;
+        if self.layout58 ~= nil then self.layout58:destroy(); self.layout58 = nil; end;
+        if self.edit61 ~= nil then self.edit61:destroy(); self.edit61 = nil; end;
+        if self.layout33 ~= nil then self.layout33:destroy(); self.layout33 = nil; end;
+        if self.rectangle107 ~= nil then self.rectangle107:destroy(); self.rectangle107 = nil; end;
+        if self.label38 ~= nil then self.label38:destroy(); self.label38 = nil; end;
+        if self.layout56 ~= nil then self.layout56:destroy(); self.layout56 = nil; end;
+        if self.layout64 ~= nil then self.layout64:destroy(); self.layout64 = nil; end;
+        if self.edit7 ~= nil then self.edit7:destroy(); self.edit7 = nil; end;
+        if self.edit106 ~= nil then self.edit106:destroy(); self.edit106 = nil; end;
+        if self.label41 ~= nil then self.label41:destroy(); self.label41 = nil; end;
+        if self.tab5 ~= nil then self.tab5:destroy(); self.tab5 = nil; end;
+        if self.rectangle62 ~= nil then self.rectangle62:destroy(); self.rectangle62 = nil; end;
+        if self.label32 ~= nil then self.label32:destroy(); self.label32 = nil; end;
+        if self.layout14 ~= nil then self.layout14:destroy(); self.layout14 = nil; end;
+        if self.layout3 ~= nil then self.layout3:destroy(); self.layout3 = nil; end;
+        if self.layout43 ~= nil then self.layout43:destroy(); self.layout43 = nil; end;
+        if self.edit123 ~= nil then self.edit123:destroy(); self.edit123 = nil; end;
+        if self.edit199 ~= nil then self.edit199:destroy(); self.edit199 = nil; end;
+        if self.button11 ~= nil then self.button11:destroy(); self.button11 = nil; end;
+        if self.button25 ~= nil then self.button25:destroy(); self.button25 = nil; end;
+        if self.edit35 ~= nil then self.edit35:destroy(); self.edit35 = nil; end;
+        if self.label126 ~= nil then self.label126:destroy(); self.label126 = nil; end;
+        if self.label82 ~= nil then self.label82:destroy(); self.label82 = nil; end;
+        if self.rectangle47 ~= nil then self.rectangle47:destroy(); self.rectangle47 = nil; end;
+        if self.layout49 ~= nil then self.layout49:destroy(); self.layout49 = nil; end;
+        if self.edit183 ~= nil then self.edit183:destroy(); self.edit183 = nil; end;
+        if self.edit14 ~= nil then self.edit14:destroy(); self.edit14 = nil; end;
+        if self.edit193 ~= nil then self.edit193:destroy(); self.edit193 = nil; end;
+        if self.richEdit8 ~= nil then self.richEdit8:destroy(); self.richEdit8 = nil; end;
+        if self.colunaTestesBonus ~= nil then self.colunaTestesBonus:destroy(); self.colunaTestesBonus = nil; end;
+        if self.edit148 ~= nil then self.edit148:destroy(); self.edit148 = nil; end;
+        if self.layout89 ~= nil then self.layout89:destroy(); self.layout89 = nil; end;
+        if self.label15 ~= nil then self.label15:destroy(); self.label15 = nil; end;
+        if self.label29 ~= nil then self.label29:destroy(); self.label29 = nil; end;
+        if self.abaAnotacao1 ~= nil then self.abaAnotacao1:destroy(); self.abaAnotacao1 = nil; end;
+        if self.edit56 ~= nil then self.edit56:destroy(); self.edit56 = nil; end;
+        if self.label103 ~= nil then self.label103:destroy(); self.label103 = nil; end;
+        if self.label133 ~= nil then self.label133:destroy(); self.label133 = nil; end;
+        if self.rectangle1 ~= nil then self.rectangle1:destroy(); self.rectangle1 = nil; end;
+        if self.label53 ~= nil then self.label53:destroy(); self.label53 = nil; end;
+        if self.rectangle52 ~= nil then self.rectangle52:destroy(); self.rectangle52 = nil; end;
+        if self.layout20 ~= nil then self.layout20:destroy(); self.layout20 = nil; end;
+        if self.edit142 ~= nil then self.edit142:destroy(); self.edit142 = nil; end;
+        if self.edit134 ~= nil then self.edit134:destroy(); self.edit134 = nil; end;
+        if self.label149 ~= nil then self.label149:destroy(); self.label149 = nil; end;
+        if self.layout107 ~= nil then self.layout107:destroy(); self.layout107 = nil; end;
+        if self.DESTREZA ~= nil then self.DESTREZA:destroy(); self.DESTREZA = nil; end;
+        if self.rectangle26 ~= nil then self.rectangle26:destroy(); self.rectangle26 = nil; end;
+        if self.rectangle14 ~= nil then self.rectangle14:destroy(); self.rectangle14 = nil; end;
+        if self.label76 ~= nil then self.label76:destroy(); self.label76 = nil; end;
+        if self.edit212 ~= nil then self.edit212:destroy(); self.edit212 = nil; end;
+        if self.edit115 ~= nil then self.edit115:destroy(); self.edit115 = nil; end;
+        if self.edit91 ~= nil then self.edit91:destroy(); self.edit91 = nil; end;
+        if self.FeiticoResistencia ~= nil then self.FeiticoResistencia:destroy(); self.FeiticoResistencia = nil; end;
+        if self.edit167 ~= nil then self.edit167:destroy(); self.edit167 = nil; end;
+        if self.edit157 ~= nil then self.edit157:destroy(); self.edit157 = nil; end;
+        if self.rectangle86 ~= nil then self.rectangle86:destroy(); self.rectangle86 = nil; end;
+        if self.label96 ~= nil then self.label96:destroy(); self.label96 = nil; end;
+        if self.rectangle94 ~= nil then self.rectangle94:destroy(); self.rectangle94 = nil; end;
+        if self.edit71 ~= nil then self.edit71:destroy(); self.edit71 = nil; end;
+        if self.Range ~= nil then self.Range:destroy(); self.Range = nil; end;
+        if self.label114 ~= nil then self.label114:destroy(); self.label114 = nil; end;
+        if self.FeiticoFortitude ~= nil then self.FeiticoFortitude:destroy(); self.FeiticoFortitude = nil; end;
+        if self.tabControl1 ~= nil then self.tabControl1:destroy(); self.tabControl1 = nil; end;
         if self.edit159 ~= nil then self.edit159:destroy(); self.edit159 = nil; end;
         if self.edit26 ~= nil then self.edit26:destroy(); self.edit26 = nil; end;
         if self.layout76 ~= nil then self.layout76:destroy(); self.layout76 = nil; end;
         if self.rectangle88 ~= nil then self.rectangle88:destroy(); self.rectangle88 = nil; end;
         if self.testesFeitico ~= nil then self.testesFeitico:destroy(); self.testesFeitico = nil; end;
+        if self.layout110 ~= nil then self.layout110:destroy(); self.layout110 = nil; end;
         if self.rectangle31 ~= nil then self.rectangle31:destroy(); self.rectangle31 = nil; end;
         if self.edit8 ~= nil then self.edit8:destroy(); self.edit8 = nil; end;
         if self.INTELIGENCIA ~= nil then self.INTELIGENCIA:destroy(); self.INTELIGENCIA = nil; end;
-        if self.edit29 ~= nil then self.edit29:destroy(); self.edit29 = nil; end;
-        if self.FORCA ~= nil then self.FORCA:destroy(); self.FORCA = nil; end;
         if self.edit64 ~= nil then self.edit64:destroy(); self.edit64 = nil; end;
         if self.layout30 ~= nil then self.layout30:destroy(); self.layout30 = nil; end;
         if self.edit109 ~= nil then self.edit109:destroy(); self.edit109 = nil; end;
-        if self.tab10 ~= nil then self.tab10:destroy(); self.tab10 = nil; end;
+        if self.rectangle114 ~= nil then self.rectangle114:destroy(); self.rectangle114 = nil; end;
         if self.tab8 ~= nil then self.tab8:destroy(); self.tab8 = nil; end;
-        if self.edit175 ~= nil then self.edit175:destroy(); self.edit175 = nil; end;
-        if self.label68 ~= nil then self.label68:destroy(); self.label68 = nil; end;
-        if self.button30 ~= nil then self.button30:destroy(); self.button30 = nil; end;
-        if self.dataLink4 ~= nil then self.dataLink4:destroy(); self.dataLink4 = nil; end;
         if self.resumoTalentos ~= nil then self.resumoTalentos:destroy(); self.resumoTalentos = nil; end;
-        if self.rectangle101 ~= nil then self.rectangle101:destroy(); self.rectangle101 = nil; end;
         if self.edit170 ~= nil then self.edit170:destroy(); self.edit170 = nil; end;
         if self.layout53 ~= nil then self.layout53:destroy(); self.layout53 = nil; end;
         if self.layout63 ~= nil then self.layout63:destroy(); self.layout63 = nil; end;
@@ -7811,155 +8349,87 @@ end
         if self.dataLink3 ~= nil then self.dataLink3:destroy(); self.dataLink3 = nil; end;
         if self.label44 ~= nil then self.label44:destroy(); self.label44 = nil; end;
         if self.tab6 ~= nil then self.tab6:destroy(); self.tab6 = nil; end;
-        if self.layout54 ~= nil then self.layout54:destroy(); self.layout54 = nil; end;
         if self.layout19 ~= nil then self.layout19:destroy(); self.layout19 = nil; end;
-        if self.layout66 ~= nil then self.layout66:destroy(); self.layout66 = nil; end;
-        if self.button2 ~= nil then self.button2:destroy(); self.button2 = nil; end;
         if self.edit38 ~= nil then self.edit38:destroy(); self.edit38 = nil; end;
-        if self.cabecalhoFeitico ~= nil then self.cabecalhoFeitico:destroy(); self.cabecalhoFeitico = nil; end;
-        if self.aqui ~= nil then self.aqui:destroy(); self.aqui = nil; end;
-        if self.rectangle60 ~= nil then self.rectangle60:destroy(); self.rectangle60 = nil; end;
-        if self.label8 ~= nil then self.label8:destroy(); self.label8 = nil; end;
-        if self.layout12 ~= nil then self.layout12:destroy(); self.layout12 = nil; end;
-        if self.label34 ~= nil then self.label34:destroy(); self.label34 = nil; end;
-        if self.button5 ~= nil then self.button5:destroy(); self.button5 = nil; end;
-        if self.button19 ~= nil then self.button19:destroy(); self.button19 = nil; end;
         if self.label129 ~= nil then self.label129:destroy(); self.label129 = nil; end;
+        if self.label8 ~= nil then self.label8:destroy(); self.label8 = nil; end;
+        if self.button5 ~= nil then self.button5:destroy(); self.button5 = nil; end;
         if self.layout6 ~= nil then self.layout6:destroy(); self.layout6 = nil; end;
         if self.rectangle65 ~= nil then self.rectangle65:destroy(); self.rectangle65 = nil; end;
         if self.button12 ~= nil then self.button12:destroy(); self.button12 = nil; end;
         if self.button20 ~= nil then self.button20:destroy(); self.button20 = nil; end;
         if self.Intimidacao ~= nil then self.Intimidacao:destroy(); self.Intimidacao = nil; end;
         if self.edit36 ~= nil then self.edit36:destroy(); self.edit36 = nil; end;
-        if self.layout1 ~= nil then self.layout1:destroy(); self.layout1 = nil; end;
+        if self.label150 ~= nil then self.label150:destroy(); self.label150 = nil; end;
         if self.label18 ~= nil then self.label18:destroy(); self.label18 = nil; end;
-        if self.layout41 ~= nil then self.layout41:destroy(); self.layout41 = nil; end;
-        if self.edit121 ~= nil then self.edit121:destroy(); self.edit121 = nil; end;
-        if self.label6 ~= nil then self.label6:destroy(); self.label6 = nil; end;
         if self.label123 ~= nil then self.label123:destroy(); self.label123 = nil; end;
-        if self.button17 ~= nil then self.button17:destroy(); self.button17 = nil; end;
-        if self.edit81 ~= nil then self.edit81:destroy(); self.edit81 = nil; end;
-        if self.button27 ~= nil then self.button27:destroy(); self.button27 = nil; end;
+        if self.label6 ~= nil then self.label6:destroy(); self.label6 = nil; end;
         if self.rectangle44 ~= nil then self.rectangle44:destroy(); self.rectangle44 = nil; end;
         if self.layout44 ~= nil then self.layout44:destroy(); self.layout44 = nil; end;
-        if self.label21 ~= nil then self.label21:destroy(); self.label21 = nil; end;
-        if self.edit11 ~= nil then self.edit11:destroy(); self.edit11 = nil; end;
         if self.CDGradBadge ~= nil then self.CDGradBadge:destroy(); self.CDGradBadge = nil; end;
-        if self.label80 ~= nil then self.label80:destroy(); self.label80 = nil; end;
+        if self.edit11 ~= nil then self.edit11:destroy(); self.edit11 = nil; end;
         if self.edit180 ~= nil then self.edit180:destroy(); self.edit180 = nil; end;
-        if self.edit84 ~= nil then self.edit84:destroy(); self.edit84 = nil; end;
         if self.bonusFeitico ~= nil then self.bonusFeitico:destroy(); self.bonusFeitico = nil; end;
+        if self.edit84 ~= nil then self.edit84:destroy(); self.edit84 = nil; end;
         if self.richEdit7 ~= nil then self.richEdit7:destroy(); self.richEdit7 = nil; end;
         if self.rclMagias ~= nil then self.rclMagias:destroy(); self.rclMagias = nil; end;
         if self.abaAnotacao4 ~= nil then self.abaAnotacao4:destroy(); self.abaAnotacao4 = nil; end;
         if self.label16 ~= nil then self.label16:destroy(); self.label16 = nil; end;
-        if self.rectangle9 ~= nil then self.rectangle9:destroy(); self.rectangle9 = nil; end;
         if self.label24 ~= nil then self.label24:destroy(); self.label24 = nil; end;
         if self.Prestidigitacao ~= nil then self.Prestidigitacao:destroy(); self.Prestidigitacao = nil; end;
-        if self.edit16 ~= nil then self.edit16:destroy(); self.edit16 = nil; end;
-        if self.edit185 ~= nil then self.edit185:destroy(); self.edit185 = nil; end;
-        if self.descricaoFeitico ~= nil then self.descricaoFeitico:destroy(); self.descricaoFeitico = nil; end;
-        if self.edit195 ~= nil then self.edit195:destroy(); self.edit195 = nil; end;
         if self.Transmutacao ~= nil then self.Transmutacao:destroy(); self.Transmutacao = nil; end;
-        if self.layout87 ~= nil then self.layout87:destroy(); self.layout87 = nil; end;
-        if self.layout97 ~= nil then self.layout97:destroy(); self.layout97 = nil; end;
         if self.rectangle6 ~= nil then self.rectangle6:destroy(); self.rectangle6 = nil; end;
         if self.label54 ~= nil then self.label54:destroy(); self.label54 = nil; end;
         if self.Exausto ~= nil then self.Exausto:destroy(); self.Exausto = nil; end;
-        if self.edit50 ~= nil then self.edit50:destroy(); self.edit50 = nil; end;
         if self.FALTA_QUAD ~= nil then self.FALTA_QUAD:destroy(); self.FALTA_QUAD = nil; end;
         if self.rectangle51 ~= nil then self.rectangle51:destroy(); self.rectangle51 = nil; end;
         if self.layout27 ~= nil then self.layout27:destroy(); self.layout27 = nil; end;
         if self.Reflexo ~= nil then self.Reflexo:destroy(); self.Reflexo = nil; end;
         if self.edit137 ~= nil then self.edit137:destroy(); self.edit137 = nil; end;
-        if self.label101 ~= nil then self.label101:destroy(); self.label101 = nil; end;
         if self.edit147 ~= nil then self.edit147:destroy(); self.edit147 = nil; end;
-        if self.rectangle3 ~= nil then self.rectangle3:destroy(); self.rectangle3 = nil; end;
-        if self.Persuacao ~= nil then self.Persuacao:destroy(); self.Persuacao = nil; end;
-        if self.label51 ~= nil then self.label51:destroy(); self.label51 = nil; end;
         if self.layout82 ~= nil then self.layout82:destroy(); self.layout82 = nil; end;
         if self.layout90 ~= nil then self.layout90:destroy(); self.layout90 = nil; end;
-        if self.label135 ~= nil then self.label135:destroy(); self.label135 = nil; end;
-        if self.rectangle54 ~= nil then self.rectangle54:destroy(); self.rectangle54 = nil; end;
         if self.layout108 ~= nil then self.layout108:destroy(); self.layout108 = nil; end;
-        if self.layout22 ~= nil then self.layout22:destroy(); self.layout22 = nil; end;
-        if self.outrasPericias_record ~= nil then self.outrasPericias_record:destroy(); self.outrasPericias_record = nil; end;
         if self.label138 ~= nil then self.label138:destroy(); self.label138 = nil; end;
-        if self.layout105 ~= nil then self.layout105:destroy(); self.layout105 = nil; end;
-        if self.RangeGradBadge ~= nil then self.RangeGradBadge:destroy(); self.RangeGradBadge = nil; end;
         if self.edit110 ~= nil then self.edit110:destroy(); self.edit110 = nil; end;
-        if self.rectangle24 ~= nil then self.rectangle24:destroy(); self.rectangle24 = nil; end;
-        if self.rectangle16 ~= nil then self.rectangle16:destroy(); self.rectangle16 = nil; end;
         if self.layout29 ~= nil then self.layout29:destroy(); self.layout29 = nil; end;
-        if self.label70 ~= nil then self.label70:destroy(); self.label70 = nil; end;
         if self.label140 ~= nil then self.label140:destroy(); self.label140 = nil; end;
-        if self.edit79 ~= nil then self.edit79:destroy(); self.edit79 = nil; end;
-        if self.edit45 ~= nil then self.edit45:destroy(); self.edit45 = nil; end;
-        if self.edit202 ~= nil then self.edit202:destroy(); self.edit202 = nil; end;
-        if self.edit210 ~= nil then self.edit210:destroy(); self.edit210 = nil; end;
-        if self.edit117 ~= nil then self.edit117:destroy(); self.edit117 = nil; end;
-        if self.rectangle21 ~= nil then self.rectangle21:destroy(); self.rectangle21 = nil; end;
         if self.edit168 ~= nil then self.edit168:destroy(); self.edit168 = nil; end;
-        if self.Percepcao ~= nil then self.Percepcao:destroy(); self.Percepcao = nil; end;
+        if self.rectangle21 ~= nil then self.rectangle21:destroy(); self.rectangle21 = nil; end;
         if self.label93 ~= nil then self.label93:destroy(); self.label93 = nil; end;
-        if self.edit93 ~= nil then self.edit93:destroy(); self.edit93 = nil; end;
+        if self.layout79 ~= nil then self.layout79:destroy(); self.layout79 = nil; end;
         if self.edit72 ~= nil then self.edit72:destroy(); self.edit72 = nil; end;
         if self.edit40 ~= nil then self.edit40:destroy(); self.edit40 = nil; end;
-        if self.layout79 ~= nil then self.layout79:destroy(); self.layout79 = nil; end;
         if self.edit205 ~= nil then self.edit205:destroy(); self.edit205 = nil; end;
-        if self.rectangle73 ~= nil then self.rectangle73:destroy(); self.rectangle73 = nil; end;
-        if self.edit165 ~= nil then self.edit165:destroy(); self.edit165 = nil; end;
         if self.Aparar ~= nil then self.Aparar:destroy(); self.Aparar = nil; end;
-        if self.rectangle18 ~= nil then self.rectangle18:destroy(); self.rectangle18 = nil; end;
-        if self.label94 ~= nil then self.label94:destroy(); self.label94 = nil; end;
-        if self.edit151 ~= nil then self.edit151:destroy(); self.edit151 = nil; end;
-        if self.edit98 ~= nil then self.edit98:destroy(); self.edit98 = nil; end;
         if self.label117 ~= nil then self.label117:destroy(); self.label117 = nil; end;
-        if self.rectangle80 ~= nil then self.rectangle80:destroy(); self.rectangle80 = nil; end;
-        if self.rectangle96 ~= nil then self.rectangle96:destroy(); self.rectangle96 = nil; end;
-        if self.painelBonusFeitico ~= nil then self.painelBonusFeitico:destroy(); self.painelBonusFeitico = nil; end;
+        if self.edit98 ~= nil then self.edit98:destroy(); self.edit98 = nil; end;
         if self.rectangle76 ~= nil then self.rectangle76:destroy(); self.rectangle76 = nil; end;
-        if self.label65 ~= nil then self.label65:destroy(); self.label65 = nil; end;
         if self.edit21 ~= nil then self.edit21:destroy(); self.edit21 = nil; end;
         if self.label99 ~= nil then self.label99:destroy(); self.label99 = nil; end;
-        if self.layout38 ~= nil then self.layout38:destroy(); self.layout38 = nil; end;
-        if self.checkBox3 ~= nil then self.checkBox3:destroy(); self.checkBox3 = nil; end;
-        if self.tabControl3 ~= nil then self.tabControl3:destroy(); self.tabControl3 = nil; end;
         if self.layout73 ~= nil then self.layout73:destroy(); self.layout73 = nil; end;
-        if self.rectangle79 ~= nil then self.rectangle79:destroy(); self.rectangle79 = nil; end;
+        if self.layout113 ~= nil then self.layout113:destroy(); self.layout113 = nil; end;
         if self.rectangle34 ~= nil then self.rectangle34:destroy(); self.rectangle34 = nil; end;
-        if self.escola ~= nil then self.escola:destroy(); self.escola = nil; end;
         if self.label60 ~= nil then self.label60:destroy(); self.label60 = nil; end;
-        if self.edit24 ~= nil then self.edit24:destroy(); self.edit24 = nil; end;
         if self.edit67 ~= nil then self.edit67:destroy(); self.edit67 = nil; end;
         if self.layout35 ~= nil then self.layout35:destroy(); self.layout35 = nil; end;
-        if self.Fadigado ~= nil then self.Fadigado:destroy(); self.Fadigado = nil; end;
-        if self.edit62 ~= nil then self.edit62:destroy(); self.edit62 = nil; end;
-        if self.layout32 ~= nil then self.layout32:destroy(); self.layout32 = nil; end;
+        if self.rectangle109 ~= nil then self.rectangle109:destroy(); self.rectangle109 = nil; end;
         if self.edit173 ~= nil then self.edit173:destroy(); self.edit173 = nil; end;
         if self.edit1 ~= nil then self.edit1:destroy(); self.edit1 = nil; end;
         if self.edit100 ~= nil then self.edit100:destroy(); self.edit100 = nil; end;
         if self.button32 ~= nil then self.button32:destroy(); self.button32 = nil; end;
         if self.dataLink6 ~= nil then self.dataLink6:destroy(); self.dataLink6 = nil; end;
+        if self.rectangle103 ~= nil then self.rectangle103:destroy(); self.rectangle103 = nil; end;
+        if self.rectangle113 ~= nil then self.rectangle113:destroy(); self.rectangle113 = nil; end;
         if self.label47 ~= nil then self.label47:destroy(); self.label47 = nil; end;
         if self.tab3 ~= nil then self.tab3:destroy(); self.tab3 = nil; end;
         if self.rectangle68 ~= nil then self.rectangle68:destroy(); self.rectangle68 = nil; end;
-        if self.layout51 ~= nil then self.layout51:destroy(); self.layout51 = nil; end;
-        if self.DRI_QUAD ~= nil then self.DRI_QUAD:destroy(); self.DRI_QUAD = nil; end;
-        if self.edit4 ~= nil then self.edit4:destroy(); self.edit4 = nil; end;
-        if self.edit105 ~= nil then self.edit105:destroy(); self.edit105 = nil; end;
-        if self.edit68 ~= nil then self.edit68:destroy(); self.edit68 = nil; end;
-        if self.layout65 ~= nil then self.layout65:destroy(); self.layout65 = nil; end;
         if self.painelTestesFeitico ~= nil then self.painelTestesFeitico:destroy(); self.painelTestesFeitico = nil; end;
-        if self.label42 ~= nil then self.label42:destroy(); self.label42 = nil; end;
-        if self.tab4 ~= nil then self.tab4:destroy(); self.tab4 = nil; end;
+        if self.DRI_QUAD ~= nil then self.DRI_QUAD:destroy(); self.DRI_QUAD = nil; end;
         if self.edit179 ~= nil then self.edit179:destroy(); self.edit179 = nil; end;
-        if self.label31 ~= nil then self.label31:destroy(); self.label31 = nil; end;
-        if self.layout17 ~= nil then self.layout17:destroy(); self.layout17 = nil; end;
         if self.layout68 ~= nil then self.layout68:destroy(); self.layout68 = nil; end;
         if self.dataLink8 ~= nil then self.dataLink8:destroy(); self.dataLink8 = nil; end;
         if self.layout9 ~= nil then self.layout9:destroy(); self.layout9 = nil; end;
-        if self.AreaGradBadge ~= nil then self.AreaGradBadge:destroy(); self.AreaGradBadge = nil; end;
         if self.boxDetalhesDoItem ~= nil then self.boxDetalhesDoItem:destroy(); self.boxDetalhesDoItem = nil; end;
         if self.edit129 ~= nil then self.edit129:destroy(); self.edit129 = nil; end;
         if self.rectangle66 ~= nil then self.rectangle66:destroy(); self.rectangle66 = nil; end;
@@ -7967,77 +8437,42 @@ end
         if self.label36 ~= nil then self.label36:destroy(); self.label36 = nil; end;
         if self.edit89 ~= nil then self.edit89:destroy(); self.edit89 = nil; end;
         if self.edit33 ~= nil then self.edit33:destroy(); self.edit33 = nil; end;
-        if self.layout4 ~= nil then self.layout4:destroy(); self.layout4 = nil; end;
-        if self.label48 ~= nil then self.label48:destroy(); self.label48 = nil; end;
-        if self.edit122 ~= nil then self.edit122:destroy(); self.edit122 = nil; end;
-        if self.edit19 ~= nil then self.edit19:destroy(); self.edit19 = nil; end;
+        if self.label120 ~= nil then self.label120:destroy(); self.label120 = nil; end;
         if self.label1 ~= nil then self.label1:destroy(); self.label1 = nil; end;
         if self.label88 ~= nil then self.label88:destroy(); self.label88 = nil; end;
         if self.nome ~= nil then self.nome:destroy(); self.nome = nil; end;
-        if self.button10 ~= nil then self.button10:destroy(); self.button10 = nil; end;
-        if self.edit34 ~= nil then self.edit34:destroy(); self.edit34 = nil; end;
-        if self.label120 ~= nil then self.label120:destroy(); self.label120 = nil; end;
-        if self.button22 ~= nil then self.button22:destroy(); self.button22 = nil; end;
         if self.rectangle41 ~= nil then self.rectangle41:destroy(); self.rectangle41 = nil; end;
         if self.layout47 ~= nil then self.layout47:destroy(); self.layout47 = nil; end;
         if self.edit127 ~= nil then self.edit127:destroy(); self.edit127 = nil; end;
-        if self.DanoGradBadge ~= nil then self.DanoGradBadge:destroy(); self.DanoGradBadge = nil; end;
-        if self.label4 ~= nil then self.label4:destroy(); self.label4 = nil; end;
-        if self.label83 ~= nil then self.label83:destroy(); self.label83 = nil; end;
         if self.button15 ~= nil then self.button15:destroy(); self.button15 = nil; end;
-        if self.edit83 ~= nil then self.edit83:destroy(); self.edit83 = nil; end;
-        if self.label125 ~= nil then self.label125:destroy(); self.label125 = nil; end;
         if self.button29 ~= nil then self.button29:destroy(); self.button29 = nil; end;
+        if self.edit83 ~= nil then self.edit83:destroy(); self.edit83 = nil; end;
         if self.richEdit2 ~= nil then self.richEdit2:destroy(); self.richEdit2 = nil; end;
-        if self.rectangle46 ~= nil then self.rectangle46:destroy(); self.rectangle46 = nil; end;
         if self.abaAnotacao7 ~= nil then self.abaAnotacao7:destroy(); self.abaAnotacao7 = nil; end;
         if self.label13 ~= nil then self.label13:destroy(); self.label13 = nil; end;
         if self.label23 ~= nil then self.label23:destroy(); self.label23 = nil; end;
-        if self.edit13 ~= nil then self.edit13:destroy(); self.edit13 = nil; end;
         if self.edit58 ~= nil then self.edit58:destroy(); self.edit58 = nil; end;
         if self.label86 ~= nil then self.label86:destroy(); self.label86 = nil; end;
-        if self.edit182 ~= nil then self.edit182:destroy(); self.edit182 = nil; end;
-        if self.edit86 ~= nil then self.edit86:destroy(); self.edit86 = nil; end;
-        if self.edit190 ~= nil then self.edit190:destroy(); self.edit190 = nil; end;
         if self.label109 ~= nil then self.label109:destroy(); self.label109 = nil; end;
-        if self.abaAnotacao2 ~= nil then self.abaAnotacao2:destroy(); self.abaAnotacao2 = nil; end;
-        if self.label14 ~= nil then self.label14:destroy(); self.label14 = nil; end;
-        if self.label26 ~= nil then self.label26:destroy(); self.label26 = nil; end;
-        if self.label59 ~= nil then self.label59:destroy(); self.label59 = nil; end;
-        if self.edit55 ~= nil then self.edit55:destroy(); self.edit55 = nil; end;
-        if self.edit187 ~= nil then self.edit187:destroy(); self.edit187 = nil; end;
         if self.edit197 ~= nil then self.edit197:destroy(); self.edit197 = nil; end;
-        if self.CriaturasMagicas ~= nil then self.CriaturasMagicas:destroy(); self.CriaturasMagicas = nil; end;
-        if self.PRESENCA ~= nil then self.PRESENCA:destroy(); self.PRESENCA = nil; end;
+        if self.label59 ~= nil then self.label59:destroy(); self.label59 = nil; end;
+        if self.edit187 ~= nil then self.edit187:destroy(); self.edit187 = nil; end;
         if self.Pocoes ~= nil then self.Pocoes:destroy(); self.Pocoes = nil; end;
         if self.edit132 ~= nil then self.edit132:destroy(); self.edit132 = nil; end;
-        if self.label102 ~= nil then self.label102:destroy(); self.label102 = nil; end;
-        if self.label52 ~= nil then self.label52:destroy(); self.label52 = nil; end;
         if self.edit144 ~= nil then self.edit144:destroy(); self.edit144 = nil; end;
-        if self.edit52 ~= nil then self.edit52:destroy(); self.edit52 = nil; end;
         if self.layout85 ~= nil then self.layout85:destroy(); self.layout85 = nil; end;
         if self.layout95 ~= nil then self.layout95:destroy(); self.layout95 = nil; end;
-        if self.label130 ~= nil then self.label130:destroy(); self.label130 = nil; end;
-        if self.rectangle53 ~= nil then self.rectangle53:destroy(); self.rectangle53 = nil; end;
-        if self.layout21 ~= nil then self.layout21:destroy(); self.layout21 = nil; end;
+        if self.edit52 ~= nil then self.edit52:destroy(); self.edit52 = nil; end;
         if self.label78 ~= nil then self.label78:destroy(); self.label78 = nil; end;
-        if self.edit135 ~= nil then self.edit135:destroy(); self.edit135 = nil; end;
-        if self.scrollBox2 ~= nil then self.scrollBox2:destroy(); self.scrollBox2 = nil; end;
-        if self.edit141 ~= nil then self.edit141:destroy(); self.edit141 = nil; end;
         if self.label107 ~= nil then self.label107:destroy(); self.label107 = nil; end;
-        if self.layout80 ~= nil then self.layout80:destroy(); self.layout80 = nil; end;
-        if self.layout106 ~= nil then self.layout106:destroy(); self.layout106 = nil; end;
         if self.label137 ~= nil then self.label137:destroy(); self.label137 = nil; end;
-        if self.abaAnotacao8 ~= nil then self.abaAnotacao8:destroy(); self.abaAnotacao8 = nil; end;
-        if self.rectangle29 ~= nil then self.rectangle29:destroy(); self.rectangle29 = nil; end;
-        if self.rectangle15 ~= nil then self.rectangle15:destroy(); self.rectangle15 = nil; end;
-        if self.label75 ~= nil then self.label75:destroy(); self.label75 = nil; end;
+        if self.scrollBox2 ~= nil then self.scrollBox2:destroy(); self.scrollBox2 = nil; end;
         if self.rectangle56 ~= nil then self.rectangle56:destroy(); self.rectangle56 = nil; end;
         if self.edit138 ~= nil then self.edit138:destroy(); self.edit138 = nil; end;
         if self.dataLink10 ~= nil then self.dataLink10:destroy(); self.dataLink10 = nil; end;
         if self.layout103 ~= nil then self.layout103:destroy(); self.layout103 = nil; end;
+        if self.label145 ~= nil then self.label145:destroy(); self.label145 = nil; end;
         if self.GOL_QUAD ~= nil then self.GOL_QUAD:destroy(); self.GOL_QUAD = nil; end;
-        if self.edit112 ~= nil then self.edit112:destroy(); self.edit112 = nil; end;
         if self.rectangle22 ~= nil then self.rectangle22:destroy(); self.rectangle22 = nil; end;
         if self.rectangle10 ~= nil then self.rectangle10:destroy(); self.rectangle10 = nil; end;
         if self.label72 ~= nil then self.label72:destroy(); self.label72 = nil; end;

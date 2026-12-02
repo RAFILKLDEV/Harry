@@ -1,14 +1,15 @@
 ﻿<tab title="Defesas" width="220">
 
     <script>
-    function testeResistenciaDanoDialog()
-    local nodeRoot = NDB.getRoot(sheet)
+    function testeResistenciaDanoDialog(ficha)
+    ficha = ficha or sheet
+    local nodeRoot = NDB.getRoot(ficha)
 
     if nodeRoot.ferimentos == nil then
         nodeRoot.ferimentos = 0
     end
 
-    local base = tonumber(sheet.RES_Total)
+    local base = tonumber(ficha.RES_Total)
 
     if not base then
         showMessage("RES_Total ausente na ficha.")
@@ -20,6 +21,10 @@
     popup.height = 220
     popup.placement = "center"
     popup.drawContainer = true
+    popup.cancelable = true
+    popup.onCancelRequest = function()
+        popup:close()
+    end
 
     local root = GUI.newLayout()
     root.parent = popup
@@ -46,7 +51,7 @@
 
     local edits = {}
 
-    local function addField(label, value, color, usarFerimentos)
+    local function addField(label, value, color, usarFerimentos, readOnly)
         local box = GUI.newLayout()
         box.parent = row
         box.align = "left"
@@ -62,13 +67,20 @@
         l.text = label
         l.horzTextAlign = "center"
 
+        local fieldBox = GUI.newRectangle()
+        fieldBox.parent = box
+        fieldBox.align = "client"
+        fieldBox.color = "#333333"
+        fieldBox.strokeColor = color
+        fieldBox.strokeSize = 2
+
         local e = GUI.newEdit()
-        e.parent = box
+        e.parent = fieldBox
         e.align = "client"
         e.horzTextAlign = "center"
-        e.borderColor = color
-        e.strokeColor = color
-        e.borderWidth = 2
+        e.vertTextAlign = "center"
+        e.transparent = true
+        e.readOnly = readOnly == true
         e.text = tostring(value or 0)
 
         if usarFerimentos then
@@ -91,20 +103,21 @@
         "Resistência",
         base,
         "#2ecc71",
-        false
+        false,
+        true
     )
 
     addField(
-        "Outro",
+        "Dano",
         0,
-        "#2ecc71",
+        "#e74c3c",
         false
     )
 
     addField(
-        "Ferimento",
+        "Ferimentos",
         tonumber(nodeRoot.ferimentos) or 0,
-        "#e74c3c",
+        "#8B0000",
         true
     )
 
@@ -118,16 +131,6 @@
     buttons.parent = root
     buttons.align = "bottom"
     buttons.height = 34
-
-    local cancel = GUI.newButton()
-    cancel.parent = buttons
-    cancel.align = "right"
-    cancel.width = 100
-    cancel.text = "Cancelar"
-
-    cancel.onClick = function()
-        popup:close()
-    end
 
     local roll = GUI.newButton()
     roll.parent = buttons
@@ -150,19 +153,17 @@
             return
         end
 
-        local penalidade = require("condicoes.lua").penalidade(nodeRoot, "fisico")
-        local total = r + o - f + penalidade
+        local total = r - o - f
 
         result.text = string.format(
-            "Resistência %d + Outro %d - Ferimento %d + Condição %d = %d",
+            "Resistência %d - Dano %d - Ferimentos %d = %d",
             r,
             o,
             f,
-            penalidade,
             total
         )
 
-        local mesa = rrpg.getMesaDe(sheet)
+        local mesa = rrpg.getMesaDe(ficha)
 
         if not mesa or not mesa.chat then
             showMessage("Chat indisponível.")
@@ -239,18 +240,19 @@
     popup:show()
 end
 
-        function testeResistenciaEfeitoDialog()
+        function testeResistenciaEfeitoDialog(ficha)
+        ficha = ficha or sheet
         
         local function getSaveValor(tipo)
         if not tipo then return nil end
         local t = tostring(tipo):gsub("^%s+",""):gsub("%s+$","")
 
         if t == "Fortitude" then
-            return tonumber(sheet and sheet.FORT_Total)
+            return tonumber(ficha and ficha.FORT_Total)
         elseif t == "Reflexos" then
-            return tonumber(sheet and sheet.REF_Total)
+            return tonumber(ficha and ficha.REF_Total)
         elseif t == "Vontade" then
-            return tonumber(sheet and sheet.VON_Total)
+            return tonumber(ficha and ficha.VON_Total)
         end
 
         return nil
@@ -259,7 +261,7 @@ end
 
         Dialogs.choose("Tipo de Efeito", {"Fortitude", "Reflexos", "Vontade"}, function(selected, selectedIndex, tipo)
             if not tipo then
-            showMessage("OperaÃ§Ã£o cancelada.")
+            showMessage("Operação cancelada.")
             return
             end
 
@@ -273,26 +275,31 @@ end
             function(txt)
                 local mod = tonumber(txt)
                 if not mod then
-                showMessage("Valor invÃ¡lido. Digite um nÃºmero.")
+                showMessage("Valor inválido. Digite um número.")
                 return
                 end
 
                 local cd = 10 + mod
-                local mesa = rrpg.getMesaDe(sheet)
+                local mesa = rrpg.getMesaDe(ficha)
                 if not mesa or not mesa.chat then
-                showMessage("Chat indisponÃ­vel.")
+                showMessage("Chat indisponível.")
                 return
                 end
                 local chat = mesa.chat
 
-                local titulo = string.format((sheet.nomePersonagem and sheet.nomePersonagem .. " - " or "") ..  "Teste de Efeito (%s)  [Â§K2]CD %d[Â§K7] | SAVE %d", tipo, cd, save)
+                local titulo = string.format((ficha.nomePersonagem and ficha.nomePersonagem .. " - " or "") ..  "Teste de Efeito (%s)  [§K2]CD %d[§K7] | SAVE %d", tipo, cd, save)
                 local condicoes = require("condicoes.lua")
-                local penalidade = condicoes.penalidade(sheet, tipo == "Vontade" and "mental" or "fisico")
-                if penalidade ~= 0 then titulo = titulo .. " | Condição " .. penalidade end
-                local rolagem = rrpg.interpretarRolagem("1d20" .. condicoes.termo(save) .. condicoes.termo(penalidade))
+                local tipoCondicao = tipo == "Vontade" and "mental" or "fisico"
+                local modificadorCondicao = condicoes.penalidade(ficha, tipoCondicao)
+                if modificadorCondicao ~= 0 then
+                    titulo = titulo .. " | Mod. " .. tipoCondicao .. " " .. modificadorCondicao
+                end
+                local rolagem = rrpg.interpretarRolagem(
+                    "1d20" .. condicoes.termo(save) .. condicoes.termo(modificadorCondicao)
+                )
 
                 chat:rolarDados(rolagem, titulo, function(rolado)
-                -- extrai total compatÃ­vel com diferentes versÃµes
+                -- extrai total compatível com diferentes versões
                 local total = nil
                 if rolado and rolado.resultado then total = tonumber(rolado.resultado) end
                 if not total and rolado and rolado.somatoria then total = tonumber(rolado.somatoria) end
@@ -309,16 +316,16 @@ end
                 end
 
                 local estagios, tipoRes = estagiosDe5(margem)
-                local detalhe = string.format("Resultado: %d | Margem: %s | EstÃ¡gios: %d (%s)",
+                local detalhe = string.format("Resultado: %d | Margem: %s | Estágios: %d (%s)",
                                                 total,
                                                 margem >= 0 and ("+" .. margem) or tostring(margem),
                                                 estagios, tipoRes)
 
                 if tipoRes == "sucesso" then
                     if estagios >= 4 then
-                    chat:enviarMensagem("[Â§K1]O personagem Ignorou o Efeito.")
+                    chat:enviarMensagem("[§K1]O personagem Ignorou o Efeito.")
                     else
-                    chat:enviarMensagem(string.format("[Â§K1]Sucesso em %d EstÃ¡gio(s). Efeito reduzido.", estagios))
+                    chat:enviarMensagem(string.format("[§K1]Sucesso em %d Estágio(s). Efeito reduzido.", estagios))
                     end
                     chat:enviarMensagem(detalhe)
                     return
@@ -326,19 +333,19 @@ end
 
                 -- falhas graduais
                 if estagios == 1 then
-                    chat:enviarMensagem("[Â§K1]Falha em 1 EstÃ¡gio. Efeito parcial.")
+                    chat:enviarMensagem("[§K1]Falha em 1 Estágio. Efeito parcial.")
                 elseif estagios == 2 then
-                    chat:enviarMensagem("[Â§K1]Falha em 2 EstÃ¡gios. Efeito agravado.")
+                    chat:enviarMensagem("[§K1]Falha em 2 Estágios. Efeito agravado.")
                 elseif estagios == 3 then
-                    chat:enviarMensagem("[Â§K1]Falha em 3 EstÃ¡gios. Efeito severo.")
+                    chat:enviarMensagem("[§K1]Falha em 3 Estágios. Efeito severo.")
                 else -- 4
-                    chat:enviarMensagem("[Â§K1]Falha em 4 EstÃ¡gios. Efeito extremo.")
+                    chat:enviarMensagem("[§K1]Falha em 4 Estágios. Efeito extremo.")
                 end
 
                 chat:enviarMensagem(detalhe)
                 end)
             end,
-            function() showMessage("OperaÃ§Ã£o cancelada.") end
+            function() showMessage("Operação cancelada.") end
             )
         end)
         end
@@ -397,8 +404,8 @@ end
 
     <button align="top" height="30" text="Teste de Resistencia a Dano"
         margins="{left=20, right=20}"
-        onClick="testeResistenciaDanoDialog()" />
+        onClick="testeResistenciaDanoDialog(sheet)" />
     <button align="top" height="30" text="Teste de Efeito"
         margins="{left=20, right=20, top=5}"
-        onClick="testeResistenciaEfeitoDialog()" />
+        onClick="testeResistenciaEfeitoDialog(sheet)" />
 </tab>
